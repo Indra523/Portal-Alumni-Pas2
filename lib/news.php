@@ -1,6 +1,13 @@
 <?php
 function newsCategories(): array {
-    return ['berita' => 'Berita', 'pengumuman' => 'Pengumuman', 'acara' => 'Acara', 'tips' => 'Tips', 'karir' => 'Karier'];
+    return [
+        'berita' => 'Berita',
+        'pengumuman' => 'Pengumuman',
+        'acara' => 'Acara',
+        'kisah' => 'Kisah Alumni',
+        'tips' => 'Tips',
+        'karir' => 'Karier',
+    ];
 }
 
 function newsHasCategory(): bool {

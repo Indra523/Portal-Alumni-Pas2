@@ -7,6 +7,7 @@
  */
 
 require_once __DIR__ . '/../../config/database.php';
+require_once __DIR__ . '/../../lib/news.php';
 $db = db();
 
 // Get slug from URL
@@ -75,7 +76,7 @@ $config = require __DIR__ . '/../../config/config.php';
             <!-- Category Badge -->
             <?php if (!empty($news['kategori'])): ?>
                 <span class="inline-block px-3 py-1 bg-secondary/10 text-secondary text-sm font-semibold rounded-full mb-4">
-                    <?= e($news['kategori']) ?>
+                    <?= e(newsCategories()[$news['kategori']] ?? $news['kategori']) ?>
                 </span>
             <?php endif; ?>
 
