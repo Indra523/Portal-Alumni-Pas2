@@ -47,6 +47,7 @@ $routes = [
     '/alumni' => ['file' => __DIR__ . '/pages/public/alumni_directory.php', 'title' => 'Direktori Alumni'],
     '/berita' => ['file' => __DIR__ . '/pages/public/berita.php', 'title' => 'Berita'],
     '/berita/detail' => ['file' => __DIR__ . '/pages/public/berita_detail.php', 'title' => 'Detail Berita'],
+    '/layanan-alumni' => ['file' => __DIR__ . '/pages/public/layanan_alumni.php', 'title' => 'Layanan Alumni'],
     '/tentang' => ['file' => __DIR__ . '/pages/public/tentang.php', 'title' => 'Tentang'],
 
     // Alumni routes
