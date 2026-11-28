@@ -40,6 +40,18 @@ dikecualikan oleh `.gitignore`.
 | MySQL | 5.7 | 8.0 / MariaDB 10.6 |
 | Nginx | 1.18 | Latest stable |
 
+## Jurusan Beranda
+
+Jalankan `database/migrations/20261129_jurusan_beranda.sql` pada database portal
+sebagai administrator MySQL. Migrasi mengisi lima konsentrasi dari
+[daftar sekolah](https://smkpasundan2bdg.org/jurusan/) dan
+[kegiatan TKA sekolah](https://smkpasundan2bdg.org/4467-2/).
+
+Admin dapat mengedit nama tampilan, singkatan, deskripsi, urutan, dan
+visibilitas kartu melalui **Jurusan Beranda** di dasbor. Nilai filter
+direktori bisa dipilih terpisah agar tautan tetap cocok dengan data alumni
+yang tersimpan. Biarkan filter kosong untuk kartu tanpa tautan khusus.
+
 ## Kiprah Alumni
 
 Di dasbor admin, buka **Kelola Kiprah Alumni**. Buat profil sebagai draf,

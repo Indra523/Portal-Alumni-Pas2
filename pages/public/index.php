@@ -6,6 +6,7 @@ require_once __DIR__ . '/../../lib/functions.php';
 require_once __DIR__ . '/../../lib/auth.php';
 require_once __DIR__ . '/../../lib/news.php';
 require_once __DIR__ . '/../../lib/spotlights.php';
+require_once __DIR__ . '/../../lib/homepage_programs.php';
 
 $db = db();
 $pageTitle = 'Beranda';
@@ -41,6 +42,13 @@ $recentNews = $db->select("
     ORDER BY created_at DESC, id DESC
     LIMIT 3
 ");
+
+$homepagePrograms = homepageProgramsAvailable() ? $db->select("
+    SELECT name, short_label, description, directory_filter
+    FROM homepage_programs
+    WHERE is_visible = 1
+    ORDER BY sort_order, id
+") : [];
 
 $careerStatuses = [
     'bekerja' => ['label' => 'Bekerja', 'color' => '#047857', 'count' => 0],
@@ -277,104 +285,35 @@ require_once __DIR__ . '/../../templates/header.php';
     </div>
 </section>
 
-<!-- Program Keahlian / 6 Jurusan SMK Pasundan 2 Bandung -->
-<section class="py-16 bg-slate-50 border-t border-slate-200/80">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div class="text-center max-w-2xl mx-auto mb-12">
-            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold bg-primary-50 text-primary-700 border border-primary-200 mb-2">
-                Konsentrasi Keahlian
-            </span>
-            <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">6 Jurusan Unggulan</h2>
-            <p class="text-xs sm:text-sm text-slate-500 mt-1">Mencetak tenaga ahli terampil, adaptif teknologi, dan siap bersaing di pasar kerja modern.</p>
+<?php if ($homepagePrograms): ?>
+<section class="border-t border-slate-200 bg-slate-50 py-12 sm:py-16" aria-labelledby="konsentrasi-keahlian">
+    <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div class="mb-6 flex flex-wrap items-baseline justify-between gap-x-5 gap-y-3">
+            <h2 id="konsentrasi-keahlian" class="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">Konsentrasi Keahlian</h2>
+            <a href="<?= e(base_url('/alumni')) ?>" class="text-sm font-bold text-primary-700 underline underline-offset-4">Buka direktori alumni</a>
         </div>
-
-        <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            <!-- 1. TKJ -->
-            <div class="bg-white rounded-3xl p-6 border border-slate-200/80 hover:shadow-xl hover:border-sky-300 transition-all group">
-                <div class="w-12 h-12 rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center font-bold text-lg mb-4 border border-sky-100 group-hover:scale-110 transition-transform">
-                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
-                </div>
-                <span class="badge-tkj text-[10px] font-extrabold px-2.5 py-0.5 rounded-full">TKJ</span>
-                <h3 class="text-base font-extrabold text-slate-900 mt-2">Teknik Komputer & Jaringan</h3>
-                <p class="text-xs text-slate-500 mt-1 leading-relaxed">Administrator jaringan, cloud computing, keamanan siber, dan teknisi infrastruktur TI.</p>
-                <a href="<?= base_url('/alumni?jurusan=' . urlencode('Teknik Komputer dan Jaringan (TKJ)')) ?>" class="inline-flex items-center gap-1 text-xs font-bold text-sky-600 mt-4 hover:gap-1.5 transition-all">
-                    <span>Lihat Alumni TKJ</span>
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
-                </a>
-            </div>
-
-            <!-- 2. MM -->
-            <div class="bg-white rounded-3xl p-6 border border-slate-200/80 hover:shadow-xl hover:border-indigo-300 transition-all group">
-                <div class="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold text-lg mb-4 border border-indigo-100 group-hover:scale-110 transition-transform">
-                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
-                </div>
-                <span class="badge-mm text-[10px] font-extrabold px-2.5 py-0.5 rounded-full">MM / DKV</span>
-                <h3 class="text-base font-extrabold text-slate-900 mt-2">Multimedia / DKV</h3>
-                <p class="text-xs text-slate-500 mt-1 leading-relaxed">Desain grafis, produksi video, animasi 2D/3D, UI/UX, dan creative content creator.</p>
-                <a href="<?= base_url('/alumni?jurusan=' . urlencode('Multimedia (MM)')) ?>" class="inline-flex items-center gap-1 text-xs font-bold text-indigo-600 mt-4 hover:gap-1.5 transition-all">
-                    <span>Lihat Alumni MM</span>
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
-                </a>
-            </div>
-
-            <!-- 3. AKL -->
-            <div class="bg-white rounded-3xl p-6 border border-slate-200/80 hover:shadow-xl hover:border-emerald-300 transition-all group">
-                <div class="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold text-lg mb-4 border border-emerald-100 group-hover:scale-110 transition-transform">
-                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
-                </div>
-                <span class="badge-akl text-[10px] font-extrabold px-2.5 py-0.5 rounded-full">AKL</span>
-                <h3 class="text-base font-extrabold text-slate-900 mt-2">Akuntansi & Keuangan Lembaga</h3>
-                <p class="text-xs text-slate-500 mt-1 leading-relaxed">Pengelolaan pembukuan, perpajakan, audit perbankan, dan sistem akuntansi digital.</p>
-                <a href="<?= base_url('/alumni?jurusan=' . urlencode('Akuntansi dan Keuangan Lembaga (AKL)')) ?>" class="inline-flex items-center gap-1 text-xs font-bold text-emerald-600 mt-4 hover:gap-1.5 transition-all">
-                    <span>Lihat Alumni AKL</span>
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
-                </a>
-            </div>
-
-            <!-- 4. OTKP -->
-            <div class="bg-white rounded-3xl p-6 border border-slate-200/80 hover:shadow-xl hover:border-amber-300 transition-all group">
-                <div class="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center font-bold text-lg mb-4 border border-amber-100 group-hover:scale-110 transition-transform">
-                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
-                </div>
-                <span class="badge-otkp text-[10px] font-extrabold px-2.5 py-0.5 rounded-full">OTKP</span>
-                <h3 class="text-base font-extrabold text-slate-900 mt-2">Otomatisasi Tata Kelola Perkantoran</h3>
-                <p class="text-xs text-slate-500 mt-1 leading-relaxed">Manajemen administrasi kantor, kesekretariatan modern, kearsipan digital & humas.</p>
-                <a href="<?= base_url('/alumni?jurusan=' . urlencode('Otomatisasi dan Tata Kelola Perkantoran (OTKP)')) ?>" class="inline-flex items-center gap-1 text-xs font-bold text-amber-600 mt-4 hover:gap-1.5 transition-all">
-                    <span>Lihat Alumni OTKP</span>
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
-                </a>
-            </div>
-
-            <!-- 5. BDP -->
-            <div class="bg-white rounded-3xl p-6 border border-slate-200/80 hover:shadow-xl hover:border-rose-300 transition-all group">
-                <div class="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center font-bold text-lg mb-4 border border-rose-100 group-hover:scale-110 transition-transform">
-                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"/></svg>
-                </div>
-                <span class="badge-bdp text-[10px] font-extrabold px-2.5 py-0.5 rounded-full">BDP</span>
-                <h3 class="text-base font-extrabold text-slate-900 mt-2">Bisnis Daring & Pemasaran</h3>
-                <p class="text-xs text-slate-500 mt-1 leading-relaxed">E-commerce management, digital marketing, copywriter, retail, dan online sales specialist.</p>
-                <a href="<?= base_url('/alumni?jurusan=' . urlencode('Bisnis Daring dan Pemasaran (BDP)')) ?>" class="inline-flex items-center gap-1 text-xs font-bold text-rose-600 mt-4 hover:gap-1.5 transition-all">
-                    <span>Lihat Alumni BDP</span>
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
-                </a>
-            </div>
-
-            <!-- 6. Pariwisata -->
-            <div class="bg-white rounded-3xl p-6 border border-slate-200/80 hover:shadow-xl hover:border-teal-300 transition-all group">
-                <div class="w-12 h-12 rounded-2xl bg-teal-50 text-teal-600 flex items-center justify-center font-bold text-lg mb-4 border border-teal-100 group-hover:scale-110 transition-transform">
-                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064"/></svg>
-                </div>
-                <span class="badge-pariwisata text-[10px] font-extrabold px-2.5 py-0.5 rounded-full">Pariwisata</span>
-                <h3 class="text-base font-extrabold text-slate-900 mt-2">Perhotelan & Pariwisata</h3>
-                <p class="text-xs text-slate-500 mt-1 leading-relaxed">Hospitality, manajemen front office hotel, tour and travel guide, event organizer.</p>
-                <a href="<?= base_url('/alumni?jurusan=' . urlencode('Perhotelan dan Jasa Pariwisata (Pariwisata)')) ?>" class="inline-flex items-center gap-1 text-xs font-bold text-teal-600 mt-4 hover:gap-1.5 transition-all">
-                    <span>Lihat Alumni Pariwisata</span>
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
-                </a>
-            </div>
-        </div>
+        <ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" role="list">
+            <?php foreach ($homepagePrograms as $program): ?>
+                <li class="flex min-w-0 flex-col items-start rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+                    <?php if ($program['short_label'] !== ''): ?>
+                        <span class="mb-2 rounded-md bg-primary-50 px-2 py-1 text-xs font-bold text-primary-700"><?= e($program['short_label']) ?></span>
+                    <?php endif; ?>
+                    <h3 class="break-words font-extrabold text-slate-900"><?= e($program['name']) ?></h3>
+                    <?php if ($program['description'] !== ''): ?>
+                        <p class="mt-2 break-words text-sm leading-relaxed text-slate-600"><?= e($program['description']) ?></p>
+                    <?php endif; ?>
+                    <?php if ($program['directory_filter']): ?>
+                        <a href="<?= e(base_url('/alumni?jurusan=' . rawurlencode($program['directory_filter']))) ?>"
+                           class="mt-4 text-sm font-bold text-primary-700 underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary-700">
+                            Lihat alumni jurusan ini<span class="sr-only"> · <?= e($program['name']) ?></span>
+                        </a>
+                    <?php endif; ?>
+                </li>
+            <?php endforeach; ?>
+        </ul>
     </div>
 </section>
+<?php endif; ?>
 
 <!-- Berita & Informasi Sekolah Section -->
 <?php if (!empty($recentNews)): ?>

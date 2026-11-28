@@ -83,6 +83,7 @@ $routes = [
     '/admin/lowongan' => ['file' => __DIR__ . '/pages/admin/lowongan.php', 'title' => 'Kelola Lowongan', 'role' => 'admin'],
     '/admin/lowongan/tambah' => ['file' => __DIR__ . '/pages/admin/lowongan_tambah.php', 'title' => 'Tambah Lowongan', 'role' => 'admin'],
     '/admin/dokumen' => ['file' => __DIR__ . '/pages/admin/pengajuan_dokumen.php', 'title' => 'Pengajuan Dokumen', 'role' => 'admin'],
+    '/admin/jurusan-beranda' => ['file' => __DIR__ . '/pages/admin/jurusan_beranda.php', 'title' => 'Jurusan Beranda', 'role' => 'admin'],
     '/admin/kiprah-alumni' => ['file' => __DIR__ . '/pages/admin/kiprah_alumni.php', 'title' => 'Kelola Kiprah Alumni', 'role' => 'admin'],
     '/admin/berita' => ['file' => __DIR__ . '/pages/admin/berita.php', 'title' => 'Kelola Berita', 'role' => 'admin'],
     '/admin/berita/tambah' => ['file' => __DIR__ . '/pages/admin/berita_tambah.php', 'title' => 'Tambah Berita', 'role' => 'admin'],

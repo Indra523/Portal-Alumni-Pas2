@@ -23,6 +23,7 @@ if ($userRole === 'admin') {
         ['icon' => 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z', 'label' => 'Pengajuan Dokumen', 'url' => base_url('/admin/dokumen'), 'active' => str_starts_with($currentPath, '/admin/dokumen')],
         ['icon' => 'M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z', 'label' => 'Kelola Berita', 'url' => base_url('/admin/berita'), 'active' => str_starts_with($currentPath, '/admin/berita')],
         ['icon' => 'M12 3l2.39 4.84 5.34.78-3.87 3.78.91 5.34L12 15.22l-4.77 2.52.91-5.34-3.87-3.78 5.34-.78L12 3z', 'label' => 'Kiprah Alumni', 'url' => base_url('/admin/kiprah-alumni'), 'active' => $currentPath === '/admin/kiprah-alumni'],
+        ['icon' => 'M4 6h16M4 12h16M4 18h16M7 4v4m5 2v4m5 2v4', 'label' => 'Jurusan Beranda', 'url' => base_url('/admin/jurusan-beranda'), 'active' => $currentPath === '/admin/jurusan-beranda'],
         ['icon' => 'M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z', 'label' => 'Laporan', 'url' => base_url('/admin/laporan'), 'active' => str_starts_with($currentPath, '/admin/laporan')],
     ];
 } elseif ($userRole === 'alumni') {
