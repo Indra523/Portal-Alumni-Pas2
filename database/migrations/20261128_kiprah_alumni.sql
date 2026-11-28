@@ -1,0 +1,22 @@
+CREATE TABLE IF NOT EXISTS alumni_spotlights (
+    id INT NOT NULL AUTO_INCREMENT,
+    slug VARCHAR(160) NOT NULL,
+    name VARCHAR(120) NOT NULL,
+    program VARCHAR(120) NOT NULL,
+    graduation_year SMALLINT UNSIGNED DEFAULT NULL,
+    field VARCHAR(120) NOT NULL,
+    headline VARCHAR(180) NOT NULL,
+    summary VARCHAR(350) NOT NULL,
+    story TEXT NOT NULL,
+    achievements TEXT NOT NULL,
+    photo VARCHAR(96) DEFAULT NULL,
+    portfolio_url VARCHAR(500) DEFAULT NULL,
+    is_demo TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    featured TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    status ENUM('draft', 'published', 'archived') NOT NULL DEFAULT 'draft',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_alumni_spotlights_slug (slug),
+    KEY idx_alumni_spotlights_visibility (status, featured, created_at, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

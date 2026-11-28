@@ -5,6 +5,7 @@ require_once __DIR__ . '/../../config/csrf.php';
 require_once __DIR__ . '/../../lib/functions.php';
 require_once __DIR__ . '/../../lib/auth.php';
 require_once __DIR__ . '/../../lib/news.php';
+require_once __DIR__ . '/../../lib/spotlights.php';
 
 $db = db();
 $pageTitle = 'Beranda';
@@ -24,23 +25,15 @@ $recentJobs = $db->select("
     LIMIT 4
 ");
 
-$community = [
-    'kisah' => ['title' => 'Kisah Alumni', 'post' => null, 'empty' => 'Belum ada kisah alumni yang terbit.'],
-    'acara' => ['title' => 'Agenda & Kegiatan', 'post' => null, 'empty' => 'Belum ada agenda alumni yang terbit.'],
-];
+$featuredSpotlights = spotlightPublishedList(3, featuredOnly: true);
 $hasCategories = newsHasCategory();
-if ($hasCategories) {
-    foreach (array_keys($community) as $category) {
-        $community[$category]['post'] = $db->selectOne("
-            SELECT judul, slug, excerpt, konten, gambar, created_at
-            FROM berita
-            WHERE status = 'published' AND kategori = ?
-            ORDER BY created_at DESC, id DESC
-            LIMIT 1
-        ", [$category]);
-    }
-}
-$otherNewsFilter = $hasCategories ? "AND (kategori IS NULL OR kategori NOT IN ('kisah', 'acara'))" : '';
+$latestAgenda = $hasCategories ? $db->selectOne("
+    SELECT judul, slug, excerpt, konten FROM berita
+    WHERE status = 'published' AND kategori = 'acara'
+    ORDER BY created_at DESC, id DESC
+    LIMIT 1
+") : null;
+$otherNewsFilter = $hasCategories ? "AND (kategori IS NULL OR kategori <> 'acara')" : '';
 $recentNews = $db->select("
     SELECT judul, slug, konten, gambar, created_at
     FROM berita
@@ -74,12 +67,6 @@ $portalSummary = [
     'Lowongan aktif' => $lowonganAktif,
     'Respons tracer study' => $tracerResponses,
 ];
-$quickLinks = [
-    ['path' => '/alumni', 'title' => 'Jejaring Alumni', 'description' => 'Temukan sesama lulusan melalui direktori jurusan dan angkatan.'],
-    ['path' => '/lowongan', 'title' => 'Karier BKK', 'description' => 'Cari peluang kerja dan magang dari Bursa Kerja Khusus.'],
-    ['path' => '/layanan-alumni', 'title' => 'Layanan Alumni', 'description' => 'Perbarui profil, isi tracer study, atau ajukan dokumen.'],
-];
-
 require_once __DIR__ . '/../../templates/header.php';
 ?>
 
@@ -118,70 +105,45 @@ require_once __DIR__ . '/../../templates/header.php';
     </div>
 </section>
 
-<section class="bg-white border-b border-slate-200 py-10 sm:py-14" aria-labelledby="akses-portal">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <h2 id="akses-portal" class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">Akses Portal</h2>
-        <ul class="mt-5 grid gap-3 md:grid-cols-3 md:gap-4">
-            <?php foreach ($quickLinks as $link): ?>
-                <li>
-                    <a href="<?= e(base_url($link['path'])) ?>" class="group flex h-full gap-4 items-start rounded-2xl border border-slate-200 p-5 hover:border-primary-500 hover:bg-primary-50 focus-visible:ring-2 focus-visible:ring-primary-600 focus-visible:ring-offset-2">
-                        <div class="min-w-0 flex-1">
-                            <h3 class="font-extrabold text-slate-900 group-hover:text-primary-800"><?= e($link['title']) ?></h3>
-                            <p class="mt-1 text-sm text-slate-600 leading-relaxed"><?= e($link['description']) ?></p>
-                        </div>
-                        <span aria-hidden="true" class="font-bold text-primary-700">→</span>
-                    </a>
-                </li>
+<?php if ($featuredSpotlights): ?>
+<section class="border-b border-slate-200 bg-white py-12 sm:py-16" aria-labelledby="kiprah-beranda">
+    <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div class="mb-6 flex flex-wrap items-end justify-between gap-3">
+            <div>
+                <h2 id="kiprah-beranda" class="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">Kiprah Alumni</h2>
+                <p class="mt-2 text-sm leading-relaxed text-slate-600">Cerita tentang prestasi, karya, dan perjalanan alumni setelah lulus.</p>
+            </div>
+            <a href="<?= e(base_url('/kiprah-alumni')) ?>" class="font-bold text-primary-700 underline underline-offset-4">Lihat semua kiprah</a>
+        </div>
+        <ul class="grid items-stretch gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            <?php foreach ($featuredSpotlights as $spotlight): ?>
+                <?php require __DIR__ . '/../../templates/spotlight_card.php'; ?>
             <?php endforeach; ?>
         </ul>
     </div>
 </section>
+<?php endif; ?>
 
-<section class="py-12 sm:py-16 bg-slate-50 border-b border-slate-200" aria-labelledby="kabar-komunitas">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div class="flex flex-wrap justify-between items-baseline gap-3 mb-6">
-            <h2 id="kabar-komunitas" class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">Kabar Komunitas</h2>
-            <a href="<?= e(base_url('/berita')) ?>" class="text-sm font-bold text-primary-700 underline underline-offset-4">Lihat semua berita</a>
+<?php if ($latestAgenda): ?>
+<section class="border-b border-slate-200 bg-slate-50 py-10 sm:py-12" aria-labelledby="agenda-beranda">
+    <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div class="mb-5 flex flex-wrap items-baseline justify-between gap-3">
+            <h2 id="agenda-beranda" class="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">Agenda &amp; Kegiatan</h2>
+            <a href="<?= e(base_url('/berita?kategori=acara')) ?>" class="text-sm font-bold text-primary-700 underline underline-offset-4">Lihat semua agenda</a>
         </div>
-        <div class="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-            <?php foreach ($community as $category => $item): ?>
-                <?php $post = $item['post']; ?>
-                <article class="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white">
-                    <?php if ($category === 'kisah' && !empty($post['gambar'])): ?>
-                        <img src="<?= e(base_url('/uploads/berita/' . rawurlencode(basename($post['gambar'])))) ?>" alt="" loading="lazy" decoding="async"
-                            class="w-full max-h-64 aspect-video object-cover">
-                    <?php endif; ?>
-                    <div class="p-5 sm:p-6">
-                        <h3 class="text-sm font-bold text-primary-800"><?= e($item['title']) ?></h3>
-                        <?php if ($post): ?>
-                            <?php
-                            $detail = base_url('/berita/detail?slug=' . rawurlencode($post['slug']));
-                            $summary = trim(strip_tags($post['excerpt'] ?? ''));
-                            if ($summary === '') {
-                                $summary = trim(strip_tags($post['konten'] ?? ''));
-                            }
-                            ?>
-                            <h4 class="mt-2 text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 break-words">
-                                <a href="<?= e($detail) ?>" class="hover:underline hover:text-primary-700"><?= e($post['judul']) ?></a>
-                            </h4>
-                            <?php if (!empty($post['created_at'])): ?>
-                                <p class="mt-2 text-xs font-medium text-slate-500">Terbit <?= e(format_date($post['created_at'], 'd M Y')) ?></p>
-                            <?php endif; ?>
-                            <?php if ($summary !== ''): ?>
-                                <p class="mt-3 text-sm leading-relaxed text-slate-700 break-words"><?= e(truncate($summary, 180)) ?></p>
-                            <?php endif; ?>
-                            <a href="<?= e(base_url('/berita?kategori=' . rawurlencode($category))) ?>" class="inline-block mt-5 text-sm font-bold text-primary-700 underline underline-offset-4">
-                                <?= $category === 'kisah' ? 'Lihat semua kisah' : 'Lihat semua agenda' ?>
-                            </a>
-                        <?php else: ?>
-                            <p class="mt-2 text-sm text-slate-600"><?= e($item['empty']) ?></p>
-                        <?php endif; ?>
-                    </div>
-                </article>
-            <?php endforeach; ?>
-        </div>
+        <article class="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+            <h3 class="text-xl font-extrabold text-slate-900">
+                <a href="<?= e(base_url('/berita/detail?slug=' . rawurlencode($latestAgenda['slug']))) ?>" class="hover:text-primary-700 hover:underline">
+                    <?= e($latestAgenda['judul']) ?>
+                </a>
+            </h3>
+            <p class="mt-2 max-w-3xl text-sm leading-relaxed text-slate-700">
+                <?= e(truncate(trim(strip_tags($latestAgenda['excerpt'] ?: $latestAgenda['konten'])), 180)) ?>
+            </p>
+        </article>
     </div>
 </section>
+<?php endif; ?>
 
 <!-- Lowongan Kerja BKK Terbaru Section -->
 <section class="py-16 bg-white">

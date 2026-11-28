@@ -40,6 +40,26 @@ dikecualikan oleh `.gitignore`.
 | MySQL | 5.7 | 8.0 / MariaDB 10.6 |
 | Nginx | 1.18 | Latest stable |
 
+## Kiprah Alumni
+
+Di dasbor admin, buka **Kelola Kiprah Alumni**. Buat profil sebagai draf,
+isi perjalanan alumni dan satu prestasi per baris, lalu ubah status menjadi
+**Terbit** untuk menampilkannya pada halaman publik. Aktifkan **Tampilkan di beranda ketika terbit** agar profil dapat muncul
+di antara tiga kartu beranda.
+Status **Arsip** menyembunyikan profil dan foto unggahannya dari pengunjung.
+
+Instal tabel dengan menjalankan `database/migrations/20261128_kiprah_alumni.sql`
+sebagai administrator MySQL pada database portal. Siapkan direktori `kiprah/` di lokasi penyimpanan privat portal
+agar dapat ditulis oleh proses PHP. Unggah hanya potret yang sudah disetujui
+untuk dipublikasikan. Profil dapat menyertakan portofolio melalui tautan HTTP
+atau HTTPS.
+
+Untuk mengisi tiga profil fiktif, impor `database/seeds/kiprah_alumni_demo.sql`
+setelah migrasi. Profil itu berlabel **Profil demo** pada beranda dan detail.
+Seed aman dijalankan ulang dan mempertahankan suntingan pada profil yang
+sudah ada. Gunakan **Arsip** untuk menyembunyikan profil contoh ketika data
+asli tersedia.
+
 ## Penyiapan perbaikan portal KP
 
 Untuk database yang sudah berjalan, buat cadangan lalu jalankan
