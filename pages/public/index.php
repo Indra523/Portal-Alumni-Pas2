@@ -1,366 +1,184 @@
 <?php
-/**
- * =====================================================
- * LANDING PAGE - Public Home
- * Portal Alumni SMK Pasundan 2 Bandung
- * =====================================================
- */
-
-require_once __DIR__ . '/../../config/config.php';
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../config/session.php';
 require_once __DIR__ . '/../../config/csrf.php';
 require_once __DIR__ . '/../../lib/functions.php';
-require_once __DIR__ . '/../../lib/validation.php';
 require_once __DIR__ . '/../../lib/auth.php';
+require_once __DIR__ . '/../../lib/news.php';
 
 $db = db();
-
-// Set page title
 $pageTitle = 'Beranda';
-
-// Get stats
-$totalAlumni = $db->count("SELECT COUNT(*) FROM alumni a JOIN users u ON u.id = a.user_id WHERE u.status = 'active'");
+$totalAlumni = $db->count("
+    SELECT COUNT(*) FROM alumni a
+    JOIN users u ON u.id = a.user_id
+    WHERE u.status = 'active' AND u.role = 'alumni'
+");
 $lowonganAktif = $db->count("SELECT COUNT(*) FROM lowongan WHERE status = 'active' AND (deadline IS NULL OR deadline >= CURDATE())");
-$alumniBekerja = $db->count("SELECT COUNT(*) FROM alumni WHERE status_utama = 'bekerja'");
 $tracerResponses = $db->count("SELECT COUNT(*) FROM tracer_study_responses");
-
-// Get recent jobs (limit 4)
 $recentJobs = $db->select("
     SELECT l.*, p.nama_perusahaan
     FROM lowongan l
     LEFT JOIN perusahaan p ON l.perusahaan_id = p.id
     WHERE l.status = 'active' AND (l.deadline IS NULL OR l.deadline >= CURDATE())
-    ORDER BY l.created_at DESC
+    ORDER BY l.created_at DESC, l.id DESC
     LIMIT 4
 ");
 
-// Get recent news (limit 3)
+$community = [
+    'kisah' => ['title' => 'Kisah Alumni', 'post' => null, 'empty' => 'Belum ada kisah alumni yang terbit.'],
+    'acara' => ['title' => 'Agenda & Kegiatan', 'post' => null, 'empty' => 'Belum ada agenda alumni yang terbit.'],
+];
+$hasCategories = newsHasCategory();
+if ($hasCategories) {
+    foreach (array_keys($community) as $category) {
+        $community[$category]['post'] = $db->selectOne("
+            SELECT judul, slug, excerpt, konten, gambar, created_at
+            FROM berita
+            WHERE status = 'published' AND kategori = ?
+            ORDER BY created_at DESC, id DESC
+            LIMIT 1
+        ", [$category]);
+    }
+}
+$otherNewsFilter = $hasCategories ? "AND (kategori IS NULL OR kategori NOT IN ('kisah', 'acara'))" : '';
 $recentNews = $db->select("
-    SELECT b.*, u.email as author_name
-    FROM berita b
-    LEFT JOIN users u ON u.id = b.user_id
-    WHERE b.status = 'published'
-    ORDER BY b.created_at DESC
+    SELECT judul, slug, konten, gambar, created_at
+    FROM berita
+    WHERE status = 'published' $otherNewsFilter
+    ORDER BY created_at DESC, id DESC
     LIMIT 3
 ");
 
-// Get tracer study distribution
-$statsStatus = $db->select("
-    SELECT status_utama, COUNT(*) as total 
-    FROM alumni 
-    WHERE status_utama IS NOT NULL 
-    GROUP BY status_utama
-", []);
-$statusCounts = ['bekerja' => 0, 'kuliah' => 0, 'wirausaha' => 0, 'mencari_kerja' => 0];
-$totalStatusRecorded = 0;
-foreach ($statsStatus as $row) {
-    if (isset($statusCounts[$row['status_utama']])) {
-        $statusCounts[$row['status_utama']] = (int)$row['total'];
-        $totalStatusRecorded += (int)$row['total'];
+$careerStatuses = [
+    'bekerja' => ['label' => 'Bekerja', 'color' => '#047857', 'count' => 0],
+    'kuliah' => ['label' => 'Melanjutkan studi', 'color' => '#2563eb', 'count' => 0],
+    'wirausaha' => ['label' => 'Berwirausaha', 'color' => '#b45309', 'count' => 0],
+    'mencari_kerja' => ['label' => 'Mencari kerja', 'color' => '#475569', 'count' => 0],
+    'lainnya' => ['label' => 'Lainnya', 'color' => '#7e22ce', 'count' => 0],
+];
+$profileStatuses = $db->select("
+    SELECT a.status_utama, COUNT(*) AS total
+    FROM alumni a
+    JOIN users u ON u.id = a.user_id
+    WHERE u.status = 'active' AND u.role = 'alumni' AND a.status_utama IS NOT NULL
+    GROUP BY a.status_utama
+");
+foreach ($profileStatuses as $row) {
+    if (isset($careerStatuses[$row['status_utama']])) {
+        $careerStatuses[$row['status_utama']]['count'] = (int) $row['total'];
     }
 }
-$serapanPersen = $totalAlumni > 0 ? round((($alumniBekerja + $statusCounts['wirausaha']) / max(1, $totalAlumni)) * 100, 1) : 0;
+$profileStatusCount = array_sum(array_column($careerStatuses, 'count'));
+$portalSummary = [
+    'Akun alumni aktif' => $totalAlumni,
+    'Lowongan aktif' => $lowonganAktif,
+    'Respons tracer study' => $tracerResponses,
+];
+$quickLinks = [
+    ['path' => '/alumni', 'title' => 'Jejaring Alumni', 'description' => 'Temukan sesama lulusan melalui direktori jurusan dan angkatan.'],
+    ['path' => '/lowongan', 'title' => 'Karier BKK', 'description' => 'Cari peluang kerja dan magang dari Bursa Kerja Khusus.'],
+    ['path' => '/layanan-alumni', 'title' => 'Layanan Alumni', 'description' => 'Perbarui profil, isi tracer study, atau ajukan dokumen.'],
+];
+
+require_once __DIR__ . '/../../templates/header.php';
 ?>
-<?php require_once __DIR__ . '/../../templates/header.php'; ?>
 
-<!-- Hero Section with Modern Mesh Gradient -->
-<section class="relative overflow-hidden hero-mesh text-white py-20 lg:py-28">
-    <!-- Subtle Background Glows -->
-    <div class="absolute top-1/4 left-10 w-72 h-72 bg-primary-500/20 rounded-full blur-3xl pointer-events-none"></div>
-    <div class="absolute bottom-10 right-10 w-80 h-80 bg-secondary-500/15 rounded-full blur-3xl pointer-events-none"></div>
-
-    <div class="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div class="grid lg:grid-cols-12 gap-12 items-center">
-            
-            <!-- Left Hero Content -->
-            <div class="lg:col-span-7 space-y-6 text-center lg:text-left">
-                <!-- Verified Pill Tag -->
-                <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 backdrop-blur-md border border-white/15 text-xs font-semibold text-slate-200 shadow-sm">
-                    <span class="flex h-2 w-2 relative">
-                        <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                        <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-                    </span>
-                    <span>Portal Resmi Alumni & Tracer Study Pasundan 2</span>
-                </div>
-
-                <!-- Main Hero Headline -->
-                <h1 class="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-[1.15]">
-                    Membangun Masa Depan, <br>
-                    <span class="text-gradient-primary">Menghubungkan Alumni</span> <br class="hidden sm:inline">
-                    <span class="text-gradient-accent">Berdaya Saing Global</span>
-                </h1>
-
-                <p class="text-base sm:text-lg text-slate-300 font-normal leading-relaxed max-w-2xl mx-auto lg:mx-0">
-                    Jembatan sinergis antara lulusan SMK Pasundan 2 Bandung dengan Dunia Usaha & Industri (DUDI), penelusuran rekam jejak karir (Tracer Study), serta komunitas alumni terdepan.
-                </p>
-
-                <!-- Search & Quick Navigation Bar -->
-                <div class="pt-2 max-w-xl mx-auto lg:mx-0">
-                    <form action="<?= base_url('/lowongan') ?>" method="GET" class="flex flex-col sm:flex-row gap-2 bg-white/10 p-2 rounded-2xl backdrop-blur-md border border-white/20 shadow-xl">
-                        <div class="relative flex-1">
-                            <svg class="w-5 h-5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
-                            </svg>
-                            <input type="text" name="q" placeholder="Cari posisi kerja, perusahaan, atau keahlian..." 
-                                   class="w-full pl-11 pr-4 py-2.5 rounded-xl bg-slate-900/60 text-white placeholder-slate-400 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-primary-400 border border-white/10">
-                        </div>
-                        <button type="submit" class="px-6 py-2.5 rounded-xl bg-gradient-to-r from-primary-600 to-primary-500 hover:from-primary-500 hover:to-primary-400 text-white font-extrabold text-xs sm:text-sm shadow-md transition-all flex items-center justify-center gap-1.5">
-                            <span>Cari Lowongan</span>
-                        </button>
-                    </form>
-                </div>
-
-                <!-- Secondary CTAs -->
-                <div class="flex flex-wrap items-center justify-center lg:justify-start gap-4 pt-2">
-                    <a href="<?= base_url('/register') ?>"
-                       class="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-white text-slate-900 font-extrabold text-xs sm:text-sm hover:bg-slate-100 shadow-xl transition-all hover:-translate-y-0.5">
-                        <svg class="w-4 h-4 text-primary-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg>
-                        <span>Registrasi Alumni</span>
-                    </a>
-                    <a href="<?= base_url('/alumni') ?>"
-                       class="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-white/10 hover:bg-white/15 text-white font-bold text-xs sm:text-sm border border-white/20 backdrop-blur-md transition-all">
-                        <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-                        <span>Jelajahi Direktori Alumni</span>
-                    </a>
-                </div>
+<section class="hero-mesh text-white py-14 sm:py-20 lg:py-24" aria-labelledby="portal-title">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid gap-9 lg:gap-16 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-center">
+        <div>
+            <p class="text-sm font-semibold text-sky-200">SMK Pasundan 2 Bandung</p>
+            <h1 id="portal-title" class="mt-3 text-4xl sm:text-5xl xl:text-6xl font-extrabold tracking-tight leading-tight">
+                Tetap terhubung <span class="block text-sky-200">setelah lulus</span>
+            </h1>
+            <p class="mt-5 text-base sm:text-lg text-slate-200 leading-relaxed max-w-xl">
+                Temukan rekan alumni, ikuti kabar sekolah, dan akses layanan yang membantu perjalananmu setelah lulus.
+            </p>
+            <div class="mt-7 flex flex-wrap gap-3">
+                <?php if (isLoggedIn()): ?>
+                    <?php $dashboardPath = match (getUserRole()) {
+                        'admin' => '/admin/dashboard',
+                        'perusahaan' => '/perusahaan/dashboard',
+                        default => '/alumni/dashboard',
+                    }; ?>
+                    <a href="<?= e(base_url($dashboardPath)) ?>" class="inline-flex items-center px-5 py-3 rounded-xl bg-white text-slate-900 font-bold hover:bg-sky-100 focus-visible:ring-2 focus-visible:ring-sky-300">Buka Dashboard</a>
+                <?php else: ?>
+                    <a href="<?= e(base_url('/register')) ?>" class="inline-flex items-center px-5 py-3 rounded-xl bg-white text-slate-900 font-bold hover:bg-sky-100 focus-visible:ring-2 focus-visible:ring-sky-300">Daftar sebagai alumni</a>
+                    <a href="<?= e(base_url('/login')) ?>" class="inline-flex items-center px-5 py-3 rounded-xl border border-white/40 text-white font-bold hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-sky-300">Masuk</a>
+                <?php endif; ?>
             </div>
+        </div>
+        <dl class="min-w-0 grid grid-cols-3 lg:grid-cols-1 divide-x lg:divide-x-0 lg:divide-y divide-white/15 rounded-2xl border border-white/15 bg-slate-950/30">
+            <?php foreach ($portalSummary as $label => $total): ?>
+                <div class="min-w-0 flex flex-col lg:flex-row lg:items-center lg:gap-5 p-3 sm:p-5">
+                    <dt class="order-2 mt-1 lg:mt-0 text-xs sm:text-sm text-slate-200"><?= e($label) ?></dt>
+                    <dd class="text-xl sm:text-2xl text-white font-extrabold tabular-nums break-words"><?= number_format($total, 0, ',', '.') ?></dd>
+                </div>
+            <?php endforeach; ?>
+        </dl>
+    </div>
+</section>
 
-            <!-- Right Hero Visual & Live Stats Card -->
-            <div class="lg:col-span-5">
-                <div class="relative mx-auto max-w-md">
-                    <!-- Glass Card -->
-                    <div class="relative rounded-3xl p-6 sm:p-8 glass-dark shadow-2xl space-y-6">
-                        <div class="flex items-center justify-between border-b border-white/10 pb-4">
-                            <div>
-                                <h2 class="text-sm font-extrabold text-white">Ringkasan Eksekutif</h2>
-                                <p class="text-xs text-slate-400">Data Terintegrasi Pasundan 2</p>
-                            </div>
-                            <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold bg-primary-500/20 text-primary-300 border border-primary-500/30">
-                                Live Sync
-                            </span>
+<section class="bg-white border-b border-slate-200 py-10 sm:py-14" aria-labelledby="akses-portal">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <h2 id="akses-portal" class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">Akses Portal</h2>
+        <ul class="mt-5 grid gap-3 md:grid-cols-3 md:gap-4">
+            <?php foreach ($quickLinks as $link): ?>
+                <li>
+                    <a href="<?= e(base_url($link['path'])) ?>" class="group flex h-full gap-4 items-start rounded-2xl border border-slate-200 p-5 hover:border-primary-500 hover:bg-primary-50 focus-visible:ring-2 focus-visible:ring-primary-600 focus-visible:ring-offset-2">
+                        <div class="min-w-0 flex-1">
+                            <h3 class="font-extrabold text-slate-900 group-hover:text-primary-800"><?= e($link['title']) ?></h3>
+                            <p class="mt-1 text-sm text-slate-600 leading-relaxed"><?= e($link['description']) ?></p>
                         </div>
+                        <span aria-hidden="true" class="font-bold text-primary-700">→</span>
+                    </a>
+                </li>
+            <?php endforeach; ?>
+        </ul>
+    </div>
+</section>
 
-                        <!-- 2x2 Metric Grid -->
-                        <div class="grid grid-cols-2 gap-4">
-                            <div class="p-4 rounded-2xl bg-white/5 border border-white/10 hover:bg-white/10 transition-colors">
-                                <div class="text-2xl sm:text-3xl font-black text-white"><?= number_format($totalAlumni) ?></div>
-                                <div class="text-[11px] font-semibold text-slate-300 mt-1">Alumni Terdaftar</div>
-                                <div class="text-[10px] text-emerald-400 mt-0.5 flex items-center gap-1 font-bold">
-                                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 10l7-7m0 0l7 7"/></svg>
-                                    Terverifikasi
-                                </div>
-                            </div>
-
-                            <div class="p-4 rounded-2xl bg-white/5 border border-white/10 hover:bg-white/10 transition-colors">
-                                <div class="text-2xl sm:text-3xl font-black text-emerald-400"><?= $serapanPersen ?>%</div>
-                                <div class="text-[11px] font-semibold text-slate-300 mt-1">Serapan Kerja & Usaha</div>
-                                <div class="text-[10px] text-slate-400 mt-0.5">DUDI & Mandiri</div>
-                            </div>
-
-                            <div class="p-4 rounded-2xl bg-white/5 border border-white/10 hover:bg-white/10 transition-colors">
-                                <div class="text-2xl sm:text-3xl font-black text-accent-400"><?= number_format($lowonganAktif) ?></div>
-                                <div class="text-[11px] font-semibold text-slate-300 mt-1">Lowongan BKK Aktif</div>
-                                <div class="text-[10px] text-slate-400 mt-0.5">Mitra Industri</div>
-                            </div>
-
-                            <div class="p-4 rounded-2xl bg-white/5 border border-white/10 hover:bg-white/10 transition-colors">
-                                <div class="text-2xl sm:text-3xl font-black text-sky-400"><?= number_format($tracerResponses) ?></div>
-                                <div class="text-[11px] font-semibold text-slate-300 mt-1">Tracer Terisi</div>
-                                <div class="text-[10px] text-slate-400 mt-0.5">Feedback Kurikulum</div>
-                            </div>
-                        </div>
-
-                        <!-- Mini Callout -->
-                        <div class="p-4 rounded-2xl bg-gradient-to-r from-primary-900/60 to-slate-900/60 border border-primary-500/30 flex items-center justify-between">
-                            <div class="text-xs">
-                                <p class="font-bold text-white">Alumni Belum Mengisi Tracer?</p>
-                                <p class="text-slate-400 text-[11px]">Bantu sekolah meningkatkan akreditasi</p>
-                            </div>
-                            <a href="<?= base_url('/alumni/tracer-study') ?>" class="px-3 py-1.5 rounded-lg bg-primary-600 hover:bg-primary-500 text-white font-bold text-xs transition-colors flex-shrink-0">
-                                Isi Sekarang
+<section class="py-12 sm:py-16 bg-slate-50 border-b border-slate-200" aria-labelledby="kabar-komunitas">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="flex flex-wrap justify-between items-baseline gap-3 mb-6">
+            <h2 id="kabar-komunitas" class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">Kabar Komunitas</h2>
+            <a href="<?= e(base_url('/berita')) ?>" class="text-sm font-bold text-primary-700 underline underline-offset-4">Lihat semua berita</a>
+        </div>
+        <div class="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+            <?php foreach ($community as $category => $item): ?>
+                <?php $post = $item['post']; ?>
+                <article class="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white">
+                    <?php if ($category === 'kisah' && !empty($post['gambar'])): ?>
+                        <img src="<?= e(base_url('/uploads/berita/' . rawurlencode(basename($post['gambar'])))) ?>" alt="" loading="lazy" decoding="async"
+                            class="w-full max-h-64 aspect-video object-cover">
+                    <?php endif; ?>
+                    <div class="p-5 sm:p-6">
+                        <h3 class="text-sm font-bold text-primary-800"><?= e($item['title']) ?></h3>
+                        <?php if ($post): ?>
+                            <?php
+                            $detail = base_url('/berita/detail?slug=' . rawurlencode($post['slug']));
+                            $summary = trim(strip_tags($post['excerpt'] ?? ''));
+                            if ($summary === '') {
+                                $summary = trim(strip_tags($post['konten'] ?? ''));
+                            }
+                            ?>
+                            <h4 class="mt-2 text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900 break-words">
+                                <a href="<?= e($detail) ?>" class="hover:underline hover:text-primary-700"><?= e($post['judul']) ?></a>
+                            </h4>
+                            <?php if (!empty($post['created_at'])): ?>
+                                <p class="mt-2 text-xs font-medium text-slate-500">Terbit <?= e(format_date($post['created_at'], 'd M Y')) ?></p>
+                            <?php endif; ?>
+                            <?php if ($summary !== ''): ?>
+                                <p class="mt-3 text-sm leading-relaxed text-slate-700 break-words"><?= e(truncate($summary, 180)) ?></p>
+                            <?php endif; ?>
+                            <a href="<?= e(base_url('/berita?kategori=' . rawurlencode($category))) ?>" class="inline-block mt-5 text-sm font-bold text-primary-700 underline underline-offset-4">
+                                <?= $category === 'kisah' ? 'Lihat semua kisah' : 'Lihat semua agenda' ?>
                             </a>
-                        </div>
+                        <?php else: ?>
+                            <p class="mt-2 text-sm text-slate-600"><?= e($item['empty']) ?></p>
+                        <?php endif; ?>
                     </div>
-                </div>
-            </div>
-
-        </div>
-    </div>
-</section>
-
-<!-- Key Metrics Strip Section -->
-<section class="py-12 bg-white border-b border-slate-200/80">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div class="grid grid-cols-2 lg:grid-cols-4 gap-6">
-            <!-- Metric 1 -->
-            <div class="flex items-center gap-4 p-5 rounded-2xl bg-slate-50 border border-slate-100 hover:shadow-md transition-all">
-                <div class="w-13 h-13 rounded-2xl bg-primary-100 text-primary-600 flex items-center justify-center p-3 flex-shrink-0">
-                    <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/>
-                    </svg>
-                </div>
-                <div>
-                    <div class="text-2xl font-black text-slate-900"><?= number_format($totalAlumni) ?></div>
-                    <div class="text-xs font-bold text-slate-500">Database Alumni</div>
-                    <div class="text-[11px] text-slate-400">Dari berbagai angkatan</div>
-                </div>
-            </div>
-
-            <!-- Metric 2 -->
-            <div class="flex items-center gap-4 p-5 rounded-2xl bg-slate-50 border border-slate-100 hover:shadow-md transition-all">
-                <div class="w-13 h-13 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center p-3 flex-shrink-0">
-                    <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/>
-                    </svg>
-                </div>
-                <div>
-                    <div class="text-2xl font-black text-slate-900"><?= number_format($lowonganAktif) ?></div>
-                    <div class="text-xs font-bold text-slate-500">Lowongan BKK Aktif</div>
-                    <div class="text-[11px] text-emerald-600 font-semibold">Siap dilamar alumni</div>
-                </div>
-            </div>
-
-            <!-- Metric 3 -->
-            <div class="flex items-center gap-4 p-5 rounded-2xl bg-slate-50 border border-slate-100 hover:shadow-md transition-all">
-                <div class="w-13 h-13 rounded-2xl bg-accent-100 text-accent-600 flex items-center justify-center p-3 flex-shrink-0">
-                    <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/>
-                    </svg>
-                </div>
-                <div>
-                    <div class="text-2xl font-black text-slate-900"><?= number_format($alumniBekerja) ?></div>
-                    <div class="text-xs font-bold text-slate-500">Alumni Bekerja</div>
-                    <div class="text-[11px] text-slate-400">Industri formal & BUMN</div>
-                </div>
-            </div>
-
-            <!-- Metric 4 -->
-            <div class="flex items-center gap-4 p-5 rounded-2xl bg-slate-50 border border-slate-100 hover:shadow-md transition-all">
-                <div class="w-13 h-13 rounded-2xl bg-indigo-100 text-indigo-600 flex items-center justify-center p-3 flex-shrink-0">
-                    <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
-                    </svg>
-                </div>
-                <div>
-                    <div class="text-2xl font-black text-slate-900"><?= number_format($tracerResponses) ?></div>
-                    <div class="text-xs font-bold text-slate-500">Tracer Terisi</div>
-                    <div class="text-[11px] text-indigo-600 font-semibold">Tervalidasi sistem</div>
-                </div>
-            </div>
-        </div>
-    </div>
-</section>
-
-<!-- Interactive Tracer Study Insights Section -->
-<section class="py-16 bg-slate-50/70 border-b border-slate-200/60">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
-            <div>
-                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold bg-primary-50 text-primary-700 border border-primary-200 mb-2">
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/></svg>
-                    Analitik & Keterlacakan
-                </span>
-                <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">Sebaran Karir Lulusan (Tracer Study)</h2>
-                <p class="text-xs sm:text-sm text-slate-500 mt-1">Evaluasi transparansi serapan lulusan SMK Pasundan 2 di dunia kerja dan studi lanjut.</p>
-            </div>
-            <a href="<?= base_url('/alumni') ?>" class="inline-flex items-center gap-1.5 text-xs font-bold text-primary-600 hover:text-primary-700 transition-colors">
-                <span>Lihat Data Selengkapnya</span>
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
-            </a>
-        </div>
-
-        <div class="grid lg:grid-cols-12 gap-8 items-center">
-            <!-- Left: Breakdown List & Bars -->
-            <div class="lg:col-span-7 bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-slate-200/80 space-y-6">
-                <h3 class="text-base font-extrabold text-slate-900 border-b border-slate-100 pb-3">Distribusi Jalur Karir Alumni</h3>
-
-                <!-- Bekerja -->
-                <?php
-                $bekerjaCount = $statusCounts['bekerja'];
-                $kuliahCount = $statusCounts['kuliah'];
-                $usahaCount = $statusCounts['wirausaha'];
-                $mencariCount = $statusCounts['mencari_kerja'];
-                $sampleTotal = max(1, $bekerjaCount + $kuliahCount + $usahaCount + $mencariCount);
-                $pBekerja = round(($bekerjaCount / $sampleTotal) * 100);
-                $pKuliah = round(($kuliahCount / $sampleTotal) * 100);
-                $pUsaha = round(($usahaCount / $sampleTotal) * 100);
-                $pMencari = round(($mencariCount / $sampleTotal) * 100);
-                ?>
-
-                <div class="space-y-2">
-                    <div class="flex justify-between items-center text-xs font-bold">
-                        <span class="flex items-center gap-2 text-slate-700">
-                            <span class="w-3 h-3 rounded-full bg-emerald-500"></span>
-                            Bekerja di Perusahaan / Instansi
-                        </span>
-                        <span class="text-slate-900 font-extrabold"><?= $bekerjaCount ?> Alumni (<?= $pBekerja ?>%)</span>
-                    </div>
-                    <div class="w-full h-3 bg-slate-100 rounded-full overflow-hidden">
-                        <div class="h-full bg-gradient-to-r from-emerald-500 to-emerald-400 rounded-full transition-all duration-1000" style="width: <?= max(5, $pBekerja) ?>%"></div>
-                    </div>
-                </div>
-
-                <!-- Melanjutkan Studi / Kuliah -->
-                <div class="space-y-2">
-                    <div class="flex justify-between items-center text-xs font-bold">
-                        <span class="flex items-center gap-2 text-slate-700">
-                            <span class="w-3 h-3 rounded-full bg-primary-500"></span>
-                            Melanjutkan Studi (Perguruan Tinggi)
-                        </span>
-                        <span class="text-slate-900 font-extrabold"><?= $kuliahCount ?> Alumni (<?= $pKuliah ?>%)</span>
-                    </div>
-                    <div class="w-full h-3 bg-slate-100 rounded-full overflow-hidden">
-                        <div class="h-full bg-gradient-to-r from-primary-600 to-primary-400 rounded-full transition-all duration-1000" style="width: <?= max(5, $pKuliah) ?>%"></div>
-                    </div>
-                </div>
-
-                <!-- Wirausaha -->
-                <div class="space-y-2">
-                    <div class="flex justify-between items-center text-xs font-bold">
-                        <span class="flex items-center gap-2 text-slate-700">
-                            <span class="w-3 h-3 rounded-full bg-accent-500"></span>
-                            Wirausaha & Freelance
-                        </span>
-                        <span class="text-slate-900 font-extrabold"><?= $usahaCount ?> Alumni (<?= $pUsaha ?>%)</span>
-                    </div>
-                    <div class="w-full h-3 bg-slate-100 rounded-full overflow-hidden">
-                        <div class="h-full bg-gradient-to-r from-accent-500 to-accent-400 rounded-full transition-all duration-1000" style="width: <?= max(5, $pUsaha) ?>%"></div>
-                    </div>
-                </div>
-
-                <!-- Masa Transisi -->
-                <div class="space-y-2">
-                    <div class="flex justify-between items-center text-xs font-bold">
-                        <span class="flex items-center gap-2 text-slate-700">
-                            <span class="w-3 h-3 rounded-full bg-slate-400"></span>
-                            Mencari Kerja / Masa Transisi
-                        </span>
-                        <span class="text-slate-900 font-extrabold"><?= $mencariCount ?> Alumni (<?= $pMencari ?>%)</span>
-                    </div>
-                    <div class="w-full h-3 bg-slate-100 rounded-full overflow-hidden">
-                        <div class="h-full bg-slate-400 rounded-full transition-all duration-1000" style="width: <?= max(5, $pMencari) ?>%"></div>
-                    </div>
-                </div>
-
-                <div class="pt-2 text-[11px] text-slate-400 flex items-center justify-between border-t border-slate-100">
-                    <span>* Data otomatis diperbarui dari pengisian kuesioner tracer alumni.</span>
-                    <span class="font-bold text-slate-600">SMK Pasundan 2 Bandung</span>
-                </div>
-            </div>
-
-            <!-- Right: Interactive Donut Chart Container -->
-            <div class="lg:col-span-5 bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-slate-200/80 flex flex-col items-center justify-center">
-                <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-4">Diagram Sebaran Lulusan</h3>
-                <div class="relative w-64 h-64">
-                    <canvas id="tracerDistributionChart"></canvas>
-                </div>
-                <div class="mt-4 text-center">
-                    <div class="text-xs font-extrabold text-slate-800">Tingkat Keterserapan Positif</div>
-                    <div class="text-2xl font-black text-emerald-600"><?= $serapanPersen ?>%</div>
-                    <p class="text-[11px] text-slate-500">Alumni berhasil bekerja atau merintis usaha mandiri.</p>
-                </div>
-            </div>
+                </article>
+            <?php endforeach; ?>
         </div>
     </div>
 </section>
@@ -374,8 +192,8 @@ $serapanPersen = $totalAlumni > 0 ? round((($alumniBekerja + $statusCounts['wira
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
                     Bursa Kerja Khusus (BKK)
                 </span>
-                <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">Peluang Karir & Magang Pilihan</h2>
-                <p class="text-xs sm:text-sm text-slate-500 mt-1">Dihubungkan langsung dari mitra perusahaan terpercaya untuk alumni SMK Pasundan 2.</p>
+                <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">Lowongan Terbaru</h2>
+                <p class="text-xs sm:text-sm text-slate-500 mt-1">Peluang kerja dan magang dari Bursa Kerja Khusus SMK Pasundan 2.</p>
             </div>
             <a href="<?= base_url('/lowongan') ?>" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-800 font-extrabold text-xs transition-colors shadow-sm">
                 <span>Lihat Semua Lowongan</span>
@@ -459,6 +277,40 @@ $serapanPersen = $totalAlumni > 0 ? round((($alumniBekerja + $statusCounts['wira
                     </div>
                 <?php endforeach; ?>
             </div>
+        <?php endif; ?>
+    </div>
+</section>
+
+<section class="py-12 sm:py-16 bg-slate-50 border-y border-slate-200" aria-labelledby="status-karier">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <h2 id="status-karier" class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">Status Karier pada Profil Alumni</h2>
+        <?php if ($profileStatusCount > 0): ?>
+            <p class="mt-2 text-sm text-slate-600">
+                Berdasarkan <?= number_format($profileStatusCount, 0, ',', '.') ?> profil dari akun alumni aktif yang mencantumkan status karier.
+            </p>
+            <div class="mt-6 grid gap-4 lg:grid-cols-2">
+                <ul class="rounded-2xl bg-white border border-slate-200 p-5 sm:p-6 space-y-5">
+                    <?php foreach ($careerStatuses as $status): ?>
+                        <?php $percentage = round(100 * $status['count'] / $profileStatusCount); ?>
+                        <li>
+                            <div class="flex flex-wrap justify-between gap-x-4 gap-y-1 text-sm">
+                                <span class="font-semibold text-slate-700"><?= e($status['label']) ?></span>
+                                <span class="font-extrabold text-slate-900"><?= number_format($status['count'], 0, ',', '.') ?> alumni (<?= $percentage ?>%)</span>
+                            </div>
+                            <div class="mt-2 h-2 rounded-full bg-slate-100 overflow-hidden" aria-hidden="true">
+                                <div class="h-full rounded-full" style="width: <?= $percentage ?>%; background-color: <?= e($status['color']) ?>"></div>
+                            </div>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
+                <div class="hidden lg:flex items-center justify-center rounded-2xl bg-white border border-slate-200 p-5" aria-hidden="true">
+                    <div class="relative w-52 h-52">
+                        <canvas id="careerDistributionChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        <?php else: ?>
+            <p class="mt-4 text-sm text-slate-600">Belum ada profil alumni aktif yang mencantumkan status karier.</p>
         <?php endif; ?>
     </div>
 </section>
@@ -571,8 +423,8 @@ $serapanPersen = $totalAlumni > 0 ? round((($alumniBekerja + $statusCounts['wira
                 <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold bg-indigo-50 text-indigo-700 border border-indigo-200 mb-2">
                     Kabar Terkini
                 </span>
-                <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">Berita & Agenda Sekolah</h2>
-                <p class="text-xs sm:text-sm text-slate-500 mt-1">Informasi kegiatan sekolah, prestasi, dan agenda temu alumni.</p>
+                <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">Berita Sekolah</h2>
+                <p class="text-xs sm:text-sm text-slate-500 mt-1">Informasi dan pengumuman dari sekolah.</p>
             </div>
             <a href="<?= base_url('/berita') ?>" class="inline-flex items-center gap-1.5 text-xs font-bold text-primary-600 hover:text-primary-700 transition-colors">
                 <span>Lihat Semua Berita</span>
@@ -626,6 +478,7 @@ $serapanPersen = $totalAlumni > 0 ? round((($alumniBekerja + $statusCounts['wira
 </section>
 <?php endif; ?>
 
+<?php if (!isLoggedIn()): ?>
 <!-- Call to Action Banner -->
 <section class="py-16 bg-slate-900 relative overflow-hidden text-white">
     <div class="absolute inset-0 bg-gradient-to-r from-primary-950/80 via-primary-900/60 to-slate-950"></div>
@@ -637,7 +490,7 @@ $serapanPersen = $totalAlumni > 0 ? round((($alumniBekerja + $statusCounts['wira
             Sudahkah Anda Terhubung di Portal Alumni?
         </h2>
         <p class="text-slate-300 text-sm sm:text-base max-w-2xl mx-auto leading-relaxed">
-            Perbarui data karir Anda, dapatkan akses prioritas ke informasi loker BKK, ajukan legalisir dokumen secara online, dan perkuat jejaring sesama lulusan.
+            Perbarui profil, isi tracer study, dan gunakan layanan dokumen dari akun alumni.
         </p>
         <div class="flex flex-wrap items-center justify-center gap-4 pt-2">
             <a href="<?= base_url('/register') ?>" 
@@ -651,52 +504,35 @@ $serapanPersen = $totalAlumni > 0 ? round((($alumniBekerja + $statusCounts['wira
         </div>
     </div>
 </section>
+<?php endif; ?>
 
-<!-- Chart.js Initialization for Tracer Study Donut Chart -->
+<?php if ($profileStatusCount > 0): ?>
 <script>
-document.addEventListener('DOMContentLoaded', function() {
-    const ctx = document.getElementById('tracerDistributionChart');
-    if (ctx && typeof Chart !== 'undefined') {
-        new Chart(ctx, {
-            type: 'doughnut',
-            data: {
-                labels: ['Bekerja', 'Kuliah / Studi', 'Wirausaha', 'Mencari Kerja'],
-                datasets: [{
-                    data: [<?= $bekerjaCount ?>, <?= $kuliahCount ?>, <?= $usahaCount ?>, <?= $mencariCount ?>],
-                    backgroundColor: [
-                        '#10b981', // Emerald
-                        '#3b82f6', // Blue
-                        '#f59e0b', // Amber
-                        '#94a3b8'  // Slate
-                    ],
-                    borderWidth: 3,
-                    borderColor: '#ffffff',
-                    hoverOffset: 6
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: {
-                    legend: {
-                        position: 'bottom',
-                        labels: {
-                            boxWidth: 12,
-                            boxHeight: 12,
-                            padding: 14,
-                            font: {
-                                size: 11,
-                                weight: '600'
-                            }
-                        }
-                    }
-                },
-                cutout: '70%'
-            }
-        });
-    }
+document.addEventListener('DOMContentLoaded', function () {
+    const canvas = document.getElementById('careerDistributionChart');
+    if (!canvas || typeof Chart === 'undefined') return;
+
+    new Chart(canvas, {
+        type: 'doughnut',
+        data: {
+            labels: <?= json_encode(array_column($careerStatuses, 'label'), JSON_HEX_TAG) ?>,
+            datasets: [{
+                data: <?= json_encode(array_column($careerStatuses, 'count')) ?>,
+                backgroundColor: <?= json_encode(array_column($careerStatuses, 'color')) ?>,
+                borderColor: '#fff',
+                borderWidth: 3
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: '66%',
+            animation: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? false : undefined,
+            plugins: { legend: { display: false }, tooltip: { enabled: false } }
+        }
+    });
 });
 </script>
+<?php endif; ?>
 
 <?php require_once __DIR__ . '/../../templates/footer.php'; ?>
-

@@ -12,6 +12,20 @@ $isLoggedIn = isLoggedIn();
 $userRole = getUserRole();
 $userName = getUserName();
 $userId = getUserId();
+$mainNavigation = [
+    '/' => 'Beranda',
+    '/alumni' => 'Jejaring Alumni',
+    '/lowongan' => 'Karier BKK',
+    '/layanan-alumni' => 'Layanan Alumni',
+    '/berita' => 'Berita',
+    '/tentang' => 'Tentang',
+];
+$mainNavPath = rtrim($currentPath ?: '/', '/') ?: '/';
+$activeMainPath = match ($mainNavPath) {
+    '/lowongan/detail', '/alumni/lowongan' => '/lowongan',
+    '/berita/detail' => '/berita',
+    default => $mainNavPath,
+};
 ?>
 <!DOCTYPE html>
 <html lang="id" class="scroll-smooth">
@@ -115,28 +129,15 @@ $userId = getUserId();
                     </a>
                 </div>
 
-                <!-- Desktop Navigation Links -->
-                <nav class="hidden xl:flex items-center gap-1.5 bg-slate-100/80 p-1.5 rounded-full border border-slate-200/60">
-                    <a href="<?= base_url('/') ?>"
-                       class="px-4 py-2 rounded-full text-xs font-bold transition-all <?= $currentPath === '/' ? 'bg-white text-primary-700 shadow-sm' : 'text-slate-600 hover:text-slate-900' ?>">
-                        Beranda
-                    </a>
-                    <a href="<?= base_url('/lowongan') ?>"
-                       class="px-4 py-2 rounded-full text-xs font-bold transition-all <?= str_starts_with($currentPath, '/lowongan') ? 'bg-white text-primary-700 shadow-sm' : 'text-slate-600 hover:text-slate-900' ?>">
-                        Lowongan Kerja
-                    </a>
-                    <a href="<?= base_url('/alumni') ?>"
-                       class="px-4 py-2 rounded-full text-xs font-bold transition-all <?= str_starts_with($currentPath, '/alumni') ? 'bg-white text-primary-700 shadow-sm' : 'text-slate-600 hover:text-slate-900' ?>">
-                        Direktori Alumni
-                    </a>
-                    <a href="<?= base_url('/berita') ?>"
-                       class="px-4 py-2 rounded-full text-xs font-bold transition-all <?= str_starts_with($currentPath, '/berita') ? 'bg-white text-primary-700 shadow-sm' : 'text-slate-600 hover:text-slate-900' ?>">
-                        Berita & Informasi
-                    </a>
-                    <a href="<?= base_url('/tentang') ?>"
-                       class="px-4 py-2 rounded-full text-xs font-bold transition-all <?= str_starts_with($currentPath, '/tentang') ? 'bg-white text-primary-700 shadow-sm' : 'text-slate-600 hover:text-slate-900' ?>">
-                        Tentang
-                    </a>
+                <!-- Desktop navigation -->
+                <nav aria-label="Navigasi utama" class="hidden xl:flex items-center gap-1 bg-slate-100/80 p-1.5 rounded-full border border-slate-200/60">
+                    <?php foreach ($mainNavigation as $navPath => $navLabel): ?>
+                        <?php $activeNav = $activeMainPath === $navPath; ?>
+                        <a href="<?= e(base_url($navPath)) ?>" <?= $activeNav ? 'aria-current="page"' : '' ?>
+                            class="whitespace-nowrap px-3 py-2 rounded-full text-xs font-bold transition-colors <?= $activeNav ? 'bg-white text-primary-700 shadow-sm' : 'text-slate-600 hover:text-slate-900' ?>">
+                            <?= e($navLabel) ?>
+                        </a>
+                    <?php endforeach; ?>
                 </nav>
 
                 <!-- Right Side Actions & Profile -->
@@ -256,11 +257,15 @@ $userId = getUserId();
              x-transition:leave-end="opacity-0 -translate-y-2"
              class="xl:hidden border-t border-slate-200/80 bg-white/95 backdrop-blur-md px-4 py-4 space-y-1 shadow-lg"
              style="display: none;">
-            <a href="<?= base_url('/') ?>" class="block px-3 py-2.5 rounded-xl text-sm font-bold <?= $currentPath === '/' ? 'bg-primary-50 text-primary-700' : 'text-slate-700 hover:bg-slate-50' ?>">Beranda</a>
-            <a href="<?= base_url('/lowongan') ?>" class="block px-3 py-2.5 rounded-xl text-sm font-bold <?= str_starts_with($currentPath, '/lowongan') ? 'bg-primary-50 text-primary-700' : 'text-slate-700 hover:bg-slate-50' ?>">Lowongan Kerja</a>
-            <a href="<?= base_url('/alumni') ?>" class="block px-3 py-2.5 rounded-xl text-sm font-bold <?= str_starts_with($currentPath, '/alumni') ? 'bg-primary-50 text-primary-700' : 'text-slate-700 hover:bg-slate-50' ?>">Direktori Alumni</a>
-            <a href="<?= base_url('/berita') ?>" class="block px-3 py-2.5 rounded-xl text-sm font-bold <?= str_starts_with($currentPath, '/berita') ? 'bg-primary-50 text-primary-700' : 'text-slate-700 hover:bg-slate-50' ?>">Berita & Informasi</a>
-            <a href="<?= base_url('/tentang') ?>" class="block px-3 py-2.5 rounded-xl text-sm font-bold <?= str_starts_with($currentPath, '/tentang') ? 'bg-primary-50 text-primary-700' : 'text-slate-700 hover:bg-slate-50' ?>">Tentang Portal</a>
+            <nav aria-label="Navigasi utama seluler">
+                <?php foreach ($mainNavigation as $navPath => $navLabel): ?>
+                    <?php $activeNav = $activeMainPath === $navPath; ?>
+                    <a href="<?= e(base_url($navPath)) ?>" <?= $activeNav ? 'aria-current="page"' : '' ?>
+                        class="block px-3 py-2.5 rounded-xl text-sm font-bold <?= $activeNav ? 'bg-primary-50 text-primary-700' : 'text-slate-700 hover:bg-slate-50' ?>">
+                        <?= e($navLabel) ?>
+                    </a>
+                <?php endforeach; ?>
+            </nav>
             <?php if (!$isLoggedIn): ?>
                 <div class="pt-3 border-t border-slate-100 flex gap-2">
                     <a href="<?= base_url('/login') ?>" class="flex-1 text-center py-2.5 rounded-xl text-sm font-bold text-slate-700 bg-slate-100">Masuk</a>
