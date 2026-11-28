@@ -12,7 +12,6 @@ $csrfToken = generateCSRFToken();
 $pageTitle = 'Tambah Berita';
 $pageSubtitle = 'Buat berita baru untuk portal alumni';
 
-// Categories (still used for frontend category options, but we don't save to DB)
 $categories = newsCategories();
 
 // Handle form submission
@@ -119,12 +118,15 @@ require_once __DIR__ . '/../../templates/sidebar.php';
                                     <label for="kategori" class="block text-sm font-medium text-gray-700 mb-2">
                                         Kategori
                                     </label>
-                                    <select id="kategori" name="kategori"
+                                    <select id="kategori" name="kategori" aria-describedby="kategori-panduan"
                                             class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-primary transition-colors">
                                         <?php foreach ($categories as $key => $label): ?>
                                             <option value="<?= $key ?>"><?= $label ?></option>
                                         <?php endforeach; ?>
                                     </select>
+                                    <p id="kategori-panduan" class="mt-2 text-xs text-gray-600">
+                                        Untuk Acara, tulis tanggal, lokasi, dan cara ikut di isi berita. Cantumkan ringkasannya untuk ditampilkan di beranda.
+                                    </p>
                                 </div>
 
                                 <div>

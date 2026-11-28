@@ -20,7 +20,7 @@ $page = isset($_GET['page']) ? max(1, (int) $_GET['page']) : 1;
 $offset = ($page - 1) * $perPage;
 
 // Get filter
-$kategori = isset($_GET['kategori']) ? trim($_GET['kategori']) : '';
+$kategori = is_string($_GET['kategori'] ?? null) ? trim($_GET['kategori']) : '';
 
 // Build query
 $where = "WHERE b.status = 'published'";
@@ -122,7 +122,7 @@ $categories = $hasCategory ? newsCategories() : [];
                             <!-- Category Badge -->
                             <?php if (!empty($news['kategori'])): ?>
                                 <span class="absolute top-4 left-4 px-3 py-1 bg-white/90 backdrop-blur text-primary text-xs font-semibold rounded-full">
-                                    <?= e($news['kategori']) ?>
+                                    <?= e(newsCategories()[$news['kategori']] ?? $news['kategori']) ?>
                                 </span>
                             <?php endif; ?>
                         </div>
