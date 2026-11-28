@@ -1,0 +1,64 @@
+# =====================================================
+# GITIGNORE - Portal Alumni SMK Pasundan 2 Bandung
+# =====================================================
+
+# Environment files
+.env
+.env.local
+.env.production
+
+# Uploaded files
+uploads/cv/*
+uploads/documents/*
+uploads/avatars/*
+uploads/others/*
+!.gitkeep
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+logs/
+*.log
+storage/logs/*
+
+# Backup
+*.bak
+*.sql.gz
+
+# Composer
+vendor/
+
+# Cache
+/cache/
+/tmp/
+/temp/
+
+# Konfigurasi lokal dan kredensial
+/.env*
+!/.env.example
+/config/config.php
+/config/config.local.php
+*.key
+*.pem
+/.claude/settings.local.json
+/tasks/
+
+# Data pengguna dan penyiapan lama
+/uploads/**
+!/uploads/**/
+!/uploads/**/.gitkeep
+/alumni-portal-private/
+/database/*.sql
+!/database/schema.example.sql
+/setup.sh
+/setup-full.sh
+/scripts/seed_and_optimize.php
