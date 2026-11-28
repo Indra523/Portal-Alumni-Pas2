@@ -4,8 +4,9 @@
 ## Git portal utama
 
 Repositori Windows memakai cabang `main`. Tag `sebelum-edit-ui` menunjuk versi
-yang dipulihkan pada 28 November 2026. Remote `origin` adalah repositori privat
-di server LAN, di luar direktori yang disajikan Nginx.
+yang dipulihkan pada 28 November 2026. Remote `origin` menunjuk ke
+[Portal-Alumni-Pas2 di GitHub](https://github.com/Indra523/Portal-Alumni-Pas2).
+Remote `lan` dapat dipakai untuk menyimpan salinan di server lokal.
 
 ```bash
 git switch main
