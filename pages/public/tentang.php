@@ -10,6 +10,7 @@ $pageTitle = 'Tentang Kami';
 $pageSubtitle = 'Mengenal lebih dekat Portal Alumni SMK Pasundan 2 Bandung';
 
 $config = require __DIR__ . '/../../config/config.php';
+$db = db();
 ?>
 <?php require_once __DIR__ . '/../../templates/header.php'; ?>
 
@@ -192,7 +193,7 @@ $config = require __DIR__ . '/../../config/config.php';
                 <div class="text-gray-400">Total Alumni Terdaftar</div>
             </div>
             <div class="text-center">
-                <div class="text-4xl lg:text-5xl font-bold text-secondary mb-2"><?= number_format($db->count("SELECT COUNT(*) FROM lowongan WHERE status = 'published'")) ?></div>
+                <div class="text-4xl lg:text-5xl font-bold text-secondary mb-2"><?= number_format($db->count("SELECT COUNT(*) FROM lowongan WHERE status = 'active' AND (deadline IS NULL OR deadline >= CURDATE())")) ?></div>
                 <div class="text-gray-400">Lowongan Aktif</div>
             </div>
             <div class="text-center">
