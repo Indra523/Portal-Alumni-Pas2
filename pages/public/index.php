@@ -6,7 +6,6 @@ require_once __DIR__ . '/../../lib/functions.php';
 require_once __DIR__ . '/../../lib/auth.php';
 require_once __DIR__ . '/../../lib/news.php';
 require_once __DIR__ . '/../../lib/spotlights.php';
-require_once __DIR__ . '/../../lib/homepage_programs.php';
 
 $db = db();
 $pageTitle = 'Beranda';
@@ -43,13 +42,6 @@ $recentNews = $db->select("
     ORDER BY created_at DESC, id DESC
     LIMIT 3
 ");
-
-$homepagePrograms = homepageProgramsAvailable() ? $db->select("
-    SELECT name, short_label, description, directory_filter
-    FROM homepage_programs
-    WHERE is_visible = 1
-    ORDER BY sort_order, id
-") : [];
 
 $careerStatuses = [
     'bekerja' => ['label' => 'Bekerja', 'color' => '#047857', 'count' => 0],
@@ -259,36 +251,6 @@ require_once __DIR__ . '/../../templates/header.php';
     </div>
 </section>
 
-<?php if ($homepagePrograms): ?>
-<section class="border-t border-slate-200 bg-slate-50 py-12 sm:py-16" aria-labelledby="konsentrasi-keahlian">
-    <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div class="mb-6 flex flex-wrap items-baseline justify-between gap-x-5 gap-y-3">
-            <h2 id="konsentrasi-keahlian" class="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">Konsentrasi Keahlian</h2>
-            <a href="<?= e(base_url('/alumni')) ?>" class="text-sm font-bold text-primary-700 underline underline-offset-4">Buka direktori alumni</a>
-        </div>
-        <ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" role="list">
-            <?php foreach ($homepagePrograms as $program): ?>
-                <li class="flex min-w-0 flex-col items-start rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
-                    <?php if ($program['short_label'] !== ''): ?>
-                        <span class="mb-2 rounded-md bg-primary-50 px-2 py-1 text-xs font-bold text-primary-700"><?= e($program['short_label']) ?></span>
-                    <?php endif; ?>
-                    <h3 class="break-words font-extrabold text-slate-900"><?= e($program['name']) ?></h3>
-                    <?php if ($program['description'] !== ''): ?>
-                        <p class="mt-2 break-words text-sm leading-relaxed text-slate-600"><?= e($program['description']) ?></p>
-                    <?php endif; ?>
-                    <?php if ($program['directory_filter']): ?>
-                        <a href="<?= e(base_url('/alumni?jurusan=' . rawurlencode($program['directory_filter']))) ?>"
-                           class="mt-4 text-sm font-bold text-primary-700 underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary-700">
-                            Lihat alumni jurusan ini<span class="sr-only"> · <?= e($program['name']) ?></span>
-                        </a>
-                    <?php endif; ?>
-                </li>
-            <?php endforeach; ?>
-        </ul>
-    </div>
-</section>
-<?php endif; ?>
-
 <!-- Berita & Informasi Sekolah Section -->
 <?php if (!empty($recentNews)): ?>
 <section class="py-16 bg-white">
@@ -348,34 +310,6 @@ require_once __DIR__ . '/../../templates/header.php';
                     </div>
                 </article>
             <?php endforeach; ?>
-        </div>
-    </div>
-</section>
-<?php endif; ?>
-
-<?php if (!isLoggedIn()): ?>
-<!-- Call to Action Banner -->
-<section class="py-16 bg-slate-900 relative overflow-hidden text-white">
-    <div class="absolute inset-0 bg-gradient-to-r from-primary-950/80 via-primary-900/60 to-slate-950"></div>
-    <div class="relative max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-6">
-        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold bg-white/10 text-slate-200 border border-white/20">
-            Komunitas Alumni SMK Pasundan 2
-        </span>
-        <h2 class="text-3xl sm:text-4xl font-extrabold tracking-tight">
-            Sudahkah Anda Terhubung di Portal Alumni?
-        </h2>
-        <p class="text-slate-300 text-sm sm:text-base max-w-2xl mx-auto leading-relaxed">
-            Perbarui profil, isi tracer study, dan gunakan layanan dokumen dari akun alumni.
-        </p>
-        <div class="flex flex-wrap items-center justify-center gap-4 pt-2">
-            <a href="<?= base_url('/register') ?>" 
-               class="px-8 py-3.5 rounded-full bg-gradient-to-r from-primary-500 to-primary-600 hover:from-primary-600 hover:to-primary-700 text-white font-extrabold text-xs sm:text-sm shadow-xl shadow-primary-500/25 transition-all hover:scale-105">
-                Daftar Akun Alumni Baru
-            </a>
-            <a href="<?= base_url('/login') ?>" 
-               class="px-8 py-3.5 rounded-full bg-white/10 hover:bg-white/15 text-white font-extrabold text-xs sm:text-sm border border-white/20 backdrop-blur-md transition-all">
-                Masuk ke Portal
-            </a>
         </div>
     </div>
 </section>
