@@ -15,6 +15,24 @@
     color: var(--nav-ink);
 }
 
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .portal-site-header {
+        background: rgb(255 255 255 / 83%);
+        border-bottom-color: rgb(225 232 242 / 78%);
+        -webkit-backdrop-filter: blur(16px) saturate(135%);
+        backdrop-filter: blur(16px) saturate(135%);
+    }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+    .portal-site-header {
+        background: #fff;
+        border-bottom-color: #e1e8f2;
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
+}
+
 .portal-nav-container {
     width: min(calc(100% - 3rem), 91rem);
     margin-inline: auto;

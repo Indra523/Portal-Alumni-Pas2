@@ -104,7 +104,7 @@ $activeMainPath = match ($mainNavPath) {
 
     <!-- Custom Styles -->
     <link rel="stylesheet" href="<?= base_url('/assets/css/style.css') ?>">
-    <link rel="stylesheet" href="<?= e(base_url('/assets/css/navigation.css?v=2')) ?>">
+    <link rel="stylesheet" href="<?= e(base_url('/assets/css/navigation.css?v=3')) ?>">
     <?php if ($isPortalHome): ?>
         <link rel="stylesheet" href="<?= e(base_url('/assets/css/homepage.css')) ?>">
         <script defer src="<?= e(base_url('/assets/js/homepage-carousel.js')) ?>"></script>
