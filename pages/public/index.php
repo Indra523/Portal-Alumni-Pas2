@@ -18,12 +18,13 @@ $totalAlumni = $db->count("
 $lowonganAktif = $db->count("SELECT COUNT(*) FROM lowongan WHERE status = 'active' AND (deadline IS NULL OR deadline >= CURDATE())");
 $tracerResponses = $db->count("SELECT COUNT(*) FROM tracer_study_responses");
 $recentJobs = $db->select("
-    SELECT l.*, p.nama_perusahaan
+    SELECT l.id, l.judul, l.lokasi, l.tipe_kerja, l.gaji_min, l.gaji_max, l.deadline,
+           p.nama_perusahaan, p.logo AS company_logo
     FROM lowongan l
     LEFT JOIN perusahaan p ON l.perusahaan_id = p.id
     WHERE l.status = 'active' AND (l.deadline IS NULL OR l.deadline >= CURDATE())
     ORDER BY l.created_at DESC, l.id DESC
-    LIMIT 4
+    LIMIT 12
 ");
 
 $featuredSpotlights = spotlightPublishedList(3, featuredOnly: true);
@@ -119,103 +120,7 @@ require_once __DIR__ . '/../../templates/header.php';
 </section>
 <?php endif; ?>
 
-<!-- Lowongan Kerja BKK Terbaru Section -->
-<section class="py-16 bg-white">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
-            <div>
-                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200 mb-2">
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
-                    Bursa Kerja Khusus (BKK)
-                </span>
-                <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">Lowongan Terbaru</h2>
-                <p class="text-xs sm:text-sm text-slate-500 mt-1">Peluang kerja dan magang dari Bursa Kerja Khusus SMK Pasundan 2.</p>
-            </div>
-            <a href="<?= base_url('/lowongan') ?>" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-800 font-extrabold text-xs transition-colors shadow-sm">
-                <span>Lihat Semua Lowongan</span>
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
-            </a>
-        </div>
-
-        <?php if (empty($recentJobs)): ?>
-            <div class="text-center py-16 bg-slate-50 rounded-3xl border border-dashed border-slate-200">
-                <div class="w-16 h-16 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-4">
-                    <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
-                </div>
-                <h3 class="text-sm font-bold text-slate-800">Belum Ada Lowongan Aktif</h3>
-                <p class="text-xs text-slate-500 mt-1 max-w-sm mx-auto">Pantau secara berkala atau hubungi tim BKK untuk info kemitraan kerja baru.</p>
-            </div>
-        <?php else: ?>
-            <div class="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
-                <?php foreach ($recentJobs as $job): ?>
-                    <?php
-                    $tipeBadge = match($job['tipe_kerja'] ?? '') {
-                        'fulltime' => '<span class="px-2.5 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-extrabold rounded-full">Full Time</span>',
-                        'parttime' => '<span class="px-2.5 py-0.5 bg-sky-50 text-sky-700 border border-sky-200 text-[10px] font-extrabold rounded-full">Part Time</span>',
-                        'magang' => '<span class="px-2.5 py-0.5 bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-extrabold rounded-full">Magang / PKL</span>',
-                        default => '<span class="px-2.5 py-0.5 bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-extrabold rounded-full">Kontrak</span>',
-                    };
-                    $daysLeft = !empty($job['deadline']) ? ceil((strtotime($job['deadline']) - time()) / 86400) : null;
-                    ?>
-                    <div class="group bg-white rounded-3xl border border-slate-200/80 hover:border-primary-400 hover:shadow-xl transition-all duration-300 flex flex-col justify-between overflow-hidden p-6 hover:-translate-y-1">
-                        <div>
-                            <!-- Header Card: Company Avatar & Job Type -->
-                            <div class="flex items-start justify-between gap-3 mb-4">
-                                <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-slate-100 to-slate-200 text-primary-700 font-extrabold flex items-center justify-center text-sm border border-slate-200/60 shadow-sm group-hover:scale-105 transition-transform">
-                                    <?= e(substr($job['nama_perusahaan'] ?? 'P', 0, 2)) ?>
-                                </div>
-                                <?= $tipeBadge ?>
-                            </div>
-
-                            <!-- Job Title -->
-                            <h3 class="font-extrabold text-slate-900 text-base group-hover:text-primary-600 transition-colors line-clamp-2 leading-snug">
-                                <a href="<?= base_url('/lowongan/detail?id=' . $job['id']) ?>">
-                                    <?= e($job['judul']) ?>
-                                </a>
-                            </h3>
-
-                            <!-- Company Name -->
-                            <p class="text-xs font-bold text-slate-500 mt-1 flex items-center gap-1.5">
-                                <svg class="w-3.5 h-3.5 text-slate-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
-                                <span><?= e($job['nama_perusahaan'] ?? 'Mitra BKK Pasundan 2') ?></span>
-                            </p>
-
-                            <!-- Location & Deadline -->
-                            <div class="mt-4 space-y-2 text-xs text-slate-500">
-                                <div class="flex items-center gap-2">
-                                    <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-                                    <span><?= e($job['lokasi'] ?? 'Bandung & Sekitarnya') ?></span>
-                                </div>
-                                <div class="flex items-center gap-2">
-                                    <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
-                                    <?php if ($daysLeft !== null && $daysLeft >= 0): ?>
-                                        <span class="<?= $daysLeft <= 3 ? 'text-rose-600 font-extrabold' : 'text-slate-500' ?>">
-                                            Batas: <?= format_date($job['deadline'], 'd M Y') ?> (<?= $daysLeft ?> hari lagi)
-                                        </span>
-                                    <?php else: ?>
-                                        <span>Batas Waktu: Fleksibel</span>
-                                    <?php endif; ?>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Footer Card: Salary & Quick Apply -->
-                        <div class="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between">
-                            <span class="text-xs font-black text-emerald-700">
-                                <?= format_salary_range($job['gaji_min'] ?? null, $job['gaji_max'] ?? null) ?>
-                            </span>
-                            <a href="<?= base_url('/lowongan/detail?id=' . $job['id']) ?>" 
-                               class="inline-flex items-center gap-1 text-xs font-bold text-primary-600 group-hover:text-primary-700 transition-colors">
-                                <span>Detail</span>
-                                <svg class="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"/></svg>
-                            </a>
-                        </div>
-                    </div>
-                <?php endforeach; ?>
-            </div>
-        <?php endif; ?>
-    </div>
-</section>
+<?php require __DIR__ . '/../../templates/homepage_jobs.php'; ?>
 
 <section class="py-12 sm:py-16 bg-slate-50 border-y border-slate-200" aria-labelledby="status-karier">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">

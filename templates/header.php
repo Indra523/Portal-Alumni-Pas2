@@ -107,7 +107,9 @@ $activeMainPath = match ($mainNavPath) {
     <link rel="stylesheet" href="<?= e(base_url('/assets/css/navigation.css?v=3')) ?>">
     <?php if ($isPortalHome): ?>
         <link rel="stylesheet" href="<?= e(base_url('/assets/css/homepage.css')) ?>">
+        <link rel="stylesheet" href="<?= e(base_url('/assets/css/homepage-jobs.css')) ?>">
         <script defer src="<?= e(base_url('/assets/js/homepage-carousel.js')) ?>"></script>
+        <script defer src="<?= e(base_url('/assets/js/homepage-jobs.js')) ?>"></script>
     <?php endif; ?>
 
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect fill='%231d4ed8' rx='20' width='100' height='100'/><text y='66' x='50' text-anchor='middle' font-size='52' fill='white' font-family='sans-serif' font-weight='800'>A</text></svg>">
