@@ -10,6 +10,7 @@ require_once __DIR__ . '/../../lib/homepage_programs.php';
 
 $db = db();
 $pageTitle = 'Beranda';
+$isPortalHome = true;
 $totalAlumni = $db->count("
     SELECT COUNT(*) FROM alumni a
     JOIN users u ON u.id = a.user_id
@@ -78,46 +79,13 @@ $portalSummary = [
 require_once __DIR__ . '/../../templates/header.php';
 ?>
 
-<section class="hero-mesh text-white py-14 sm:py-20 lg:py-24" aria-labelledby="portal-title">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid gap-9 lg:gap-16 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-center">
-        <div>
-            <p class="text-sm font-semibold text-sky-200">SMK Pasundan 2 Bandung</p>
-            <h1 id="portal-title" class="mt-3 text-4xl sm:text-5xl xl:text-6xl font-extrabold tracking-tight leading-tight">
-                Tetap terhubung <span class="block text-sky-200">setelah lulus</span>
-            </h1>
-            <p class="mt-5 text-base sm:text-lg text-slate-200 leading-relaxed max-w-xl">
-                Temukan rekan alumni, ikuti kabar sekolah, dan akses layanan yang membantu perjalananmu setelah lulus.
-            </p>
-            <div class="mt-7 flex flex-wrap gap-3">
-                <?php if (isLoggedIn()): ?>
-                    <?php $dashboardPath = match (getUserRole()) {
-                        'admin' => '/admin/dashboard',
-                        'perusahaan' => '/perusahaan/dashboard',
-                        default => '/alumni/dashboard',
-                    }; ?>
-                    <a href="<?= e(base_url($dashboardPath)) ?>" class="inline-flex items-center px-5 py-3 rounded-xl bg-white text-slate-900 font-bold hover:bg-sky-100 focus-visible:ring-2 focus-visible:ring-sky-300">Buka Dashboard</a>
-                <?php else: ?>
-                    <a href="<?= e(base_url('/register')) ?>" class="inline-flex items-center px-5 py-3 rounded-xl bg-white text-slate-900 font-bold hover:bg-sky-100 focus-visible:ring-2 focus-visible:ring-sky-300">Daftar sebagai alumni</a>
-                    <a href="<?= e(base_url('/login')) ?>" class="inline-flex items-center px-5 py-3 rounded-xl border border-white/40 text-white font-bold hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-sky-300">Masuk</a>
-                <?php endif; ?>
-            </div>
-        </div>
-        <dl class="min-w-0 grid grid-cols-3 lg:grid-cols-1 divide-x lg:divide-x-0 lg:divide-y divide-white/15 rounded-2xl border border-white/15 bg-slate-950/30">
-            <?php foreach ($portalSummary as $label => $total): ?>
-                <div class="min-w-0 flex flex-col lg:flex-row lg:items-center lg:gap-5 p-3 sm:p-5">
-                    <dt class="order-2 mt-1 lg:mt-0 text-xs sm:text-sm text-slate-200"><?= e($label) ?></dt>
-                    <dd class="text-xl sm:text-2xl text-white font-extrabold tabular-nums break-words"><?= number_format($total, 0, ',', '.') ?></dd>
-                </div>
-            <?php endforeach; ?>
-        </dl>
-    </div>
-</section>
+<?php require __DIR__ . '/../../templates/homepage_hero.php'; ?>
 
 <?php if ($featuredSpotlights): ?>
-<section class="border-b border-slate-200 bg-white py-12 sm:py-16" aria-labelledby="kiprah-beranda">
-    <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+<section class="portal-home-kiprah border-b border-slate-200 bg-white" aria-labelledby="kiprah-beranda">
+    <div class="portal-home-container">
         <div class="mb-6">
-            <h2 id="kiprah-beranda" class="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">Kiprah Alumni</h2>
+            <h2 id="kiprah-beranda" class="portal-home-heading">Kiprah Alumni</h2>
             <p class="mt-2 text-sm leading-relaxed text-slate-600">Cerita tentang prestasi, karya, dan perjalanan alumni setelah lulus.</p>
         </div>
         <ul class="grid items-stretch gap-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -127,7 +95,7 @@ require_once __DIR__ . '/../../templates/header.php';
         </ul>
         <div class="mt-8 flex justify-center sm:mt-10">
             <a href="<?= e(base_url('/kiprah-alumni')) ?>"
-               class="inline-flex items-center justify-center gap-3 rounded-xl bg-primary-700 px-6 py-3.5 text-center text-sm font-bold text-white shadow-sm transition-colors hover:bg-primary-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary-700">
+               class="portal-home-button portal-home-button-outline text-primary-700">
                 <span>Lihat Semua Kiprah Alumni</span>
                 <svg aria-hidden="true" class="h-4 w-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/>

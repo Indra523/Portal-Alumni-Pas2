@@ -12,6 +12,7 @@ $isLoggedIn = isLoggedIn();
 $userRole = getUserRole();
 $userName = getUserName();
 $userId = getUserId();
+$isPortalHome = $isPortalHome ?? false;
 $mainNavigation = [
     '/' => 'Beranda',
     '/alumni' => 'Jejaring Alumni',
@@ -100,20 +101,24 @@ $activeMainPath = match ($mainNavPath) {
 
     <!-- Custom Styles -->
     <link rel="stylesheet" href="<?= base_url('/assets/css/style.css') ?>">
+    <?php if ($isPortalHome): ?>
+        <link rel="stylesheet" href="<?= e(base_url('/assets/css/homepage.css')) ?>">
+        <script defer src="<?= e(base_url('/assets/js/homepage-carousel.js')) ?>"></script>
+    <?php endif; ?>
 
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect fill='%231d4ed8' rx='20' width='100' height='100'/><text y='66' x='50' text-anchor='middle' font-size='52' fill='white' font-family='sans-serif' font-weight='800'>A</text></svg>">
 </head>
 <body class="bg-slate-50/80 font-sans text-slate-800 min-h-screen flex flex-col antialiased selection:bg-primary-500 selection:text-white">
 
     <!-- Top Navigation Bar -->
-    <header x-data="{ mobileMenu: false }" class="bg-white/90 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-50 transition-all">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <header x-data="{ mobileMenu: false }" class="bg-white/90 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-50 transition-all<?= $isPortalHome ? ' portal-home-header' : '' ?>">
+        <div class="<?= $isPortalHome ? 'portal-home-container' : 'max-w-7xl mx-auto px-4 sm:px-6 lg:px-8' ?>">
             <div class="flex items-center justify-between gap-2 h-20">
 
                 <!-- Logo & School Branding -->
                 <div class="flex items-center gap-3">
                     <a href="<?= base_url('/') ?>" class="flex min-w-0 items-center gap-2 sm:gap-3 group">
-                        <div class="w-9 h-9 sm:w-11 sm:h-11 shrink-0 bg-gradient-to-tr from-primary-700 via-primary-600 to-primary-500 rounded-xl flex items-center justify-center shadow-md shadow-primary-500/20 group-hover:scale-105 group-hover:shadow-primary-500/30 transition-all">
+                        <div class="portal-brand-mark w-9 h-9 sm:w-11 sm:h-11 shrink-0 bg-gradient-to-tr from-primary-700 via-primary-600 to-primary-500 rounded-xl flex items-center justify-center shadow-md shadow-primary-500/20 group-hover:scale-105 group-hover:shadow-primary-500/30 transition-all">
                             <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/>
                             </svg>
@@ -122,19 +127,21 @@ $activeMainPath = match ($mainNavPath) {
                             <div class="text-base font-extrabold text-slate-900 tracking-tight group-hover:text-primary transition-colors"><?= e($config['app_short']) ?></div>
                             <div class="text-xs font-semibold text-slate-500 flex items-center gap-1.5">
                                 <span>SMK Pasundan 2 Bandung</span>
-                                <span class="hidden xl:inline-block w-1 h-1 rounded-full bg-slate-300"></span>
-                                <span class="hidden xl:inline text-secondary-600 font-bold">Terakreditasi A</span>
+                                <?php if (!$isPortalHome): ?>
+                                    <span class="hidden xl:inline-block w-1 h-1 rounded-full bg-slate-300"></span>
+                                    <span class="hidden xl:inline text-secondary-600 font-bold">Terakreditasi A</span>
+                                <?php endif; ?>
                             </div>
                         </div>
                     </a>
                 </div>
 
                 <!-- Desktop navigation -->
-                <nav aria-label="Navigasi utama" class="hidden xl:flex items-center gap-1 bg-slate-100/80 p-1.5 rounded-full border border-slate-200/60">
+                <nav aria-label="Navigasi utama" class="portal-desktop-nav hidden xl:flex items-center <?= $isPortalHome ? '' : 'gap-1 bg-slate-100/80 p-1.5 rounded-full border border-slate-200/60' ?>">
                     <?php foreach ($mainNavigation as $navPath => $navLabel): ?>
                         <?php $activeNav = $activeMainPath === $navPath; ?>
                         <a href="<?= e(base_url($navPath)) ?>" <?= $activeNav ? 'aria-current="page"' : '' ?>
-                            class="whitespace-nowrap px-3 py-2 rounded-full text-xs font-bold transition-colors <?= $activeNav ? 'bg-white text-primary-700 shadow-sm' : 'text-slate-600 hover:text-slate-900' ?>">
+                            class="<?= $isPortalHome ? 'portal-home-nav-link' : 'whitespace-nowrap px-3 py-2 rounded-full text-xs font-bold transition-colors ' . ($activeNav ? 'bg-white text-primary-700 shadow-sm' : 'text-slate-600 hover:text-slate-900') ?>">
                             <?= e($navLabel) ?>
                         </a>
                     <?php endforeach; ?>
@@ -227,7 +234,7 @@ $activeMainPath = match ($mainNavPath) {
                                 Masuk
                             </a>
                             <a href="<?= base_url('/register') ?>"
-                               class="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-extrabold text-white bg-gradient-to-r from-primary-600 to-primary-700 hover:from-primary-700 hover:to-primary-800 rounded-full shadow-md shadow-primary-500/25 hover:shadow-lg hover:shadow-primary-500/35 hover:-translate-y-0.5 transition-all">
+                               class="<?= $isPortalHome ? 'portal-home-button portal-home-button-primary' : 'inline-flex items-center gap-2 px-5 py-2.5 text-xs font-extrabold text-white bg-gradient-to-r from-primary-600 to-primary-700 hover:from-primary-700 hover:to-primary-800 rounded-full shadow-md shadow-primary-500/25 hover:shadow-lg hover:shadow-primary-500/35 hover:-translate-y-0.5 transition-all' ?>">
                                 <span>Daftar Alumni</span>
                                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
                             </a>
