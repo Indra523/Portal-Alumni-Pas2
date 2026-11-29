@@ -44,13 +44,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-// Pagination
-$page = isset($_GET['page']) ? max(1, (int)$_GET['page']) : 1;
-$perPage = 15;
-$offset = ($page - 1) * $perPage;
-
 // Filter
 $statusFilter = $_GET['status'] ?? 'all';
+if (!in_array($statusFilter, ['all', 'buka', 'tutup'], true)) {
+    $statusFilter = 'all';
+}
 
 $whereClause = "WHERE 1=1";
 $params = [];
@@ -61,14 +59,14 @@ if ($statusFilter === 'buka') {
 }
 
 $totalData = $db->count("SELECT COUNT(*) FROM lowongan l $whereClause", $params);
-$totalPages = ceil($totalData / $perPage);
+$pagination = paginate($totalData, 15, base_url('/admin/lowongan?status=' . $statusFilter));
 
 $sql = "SELECT l.*, p.nama_perusahaan
         FROM lowongan l
         LEFT JOIN perusahaan p ON l.perusahaan_id = p.id
         $whereClause
-        ORDER BY l.created_at DESC
-        LIMIT $perPage OFFSET $offset";
+        ORDER BY l.created_at DESC, l.id DESC
+        LIMIT {$pagination->per_page} OFFSET {$pagination->offset}";
 $lowongan = $db->select($sql, $params);
 
 $countAll = $db->count("SELECT COUNT(*) FROM lowongan");
@@ -167,12 +165,14 @@ require_once __DIR__ . '/../../templates/sidebar.php';
                                 <?= $tipeOptions[$l['tipe_kerja']] ?? ucfirst($l['tipe_kerja'] ?? '-') ?>
                             </span>
                         </td>
-                        <td class="px-6 py-4 text-gray-600"><?= format_date($l['deadline']) ?></td>
+                        <td class="px-6 py-4 text-gray-600">
+                            <?= $l['deadline'] ? e(format_date($l['deadline'])) : 'Batas belum dicantumkan' ?>
+                        </td>
                         <td class="px-6 py-4 text-gray-600"><?= number_format($l['views'] ?? 0) ?></td>
                         <td class="px-6 py-4"><?= statusBadge($l['status']) ?></td>
                         <td class="px-6 py-4">
                             <div class="flex items-center gap-2">
-                                <a href="<?= base_url('pages/public/lowongan_detail.php?id=' . $l['id']) ?>" class="p-2 text-blue-600 hover:bg-blue-50 rounded-lg" title="Lihat">
+                                <a href="<?= e(base_url('/lowongan/detail?id=' . (int) $l['id'])) ?>" class="p-2 text-blue-600 hover:bg-blue-50 rounded-lg" title="Lihat detail">
                                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>
@@ -180,7 +180,7 @@ require_once __DIR__ . '/../../templates/sidebar.php';
                                 </a>
                                 <?php if ($l['status'] === 'active'): ?>
                                 <form method="POST" class="inline">
-                                    <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>">
+                                    <?= csrfField() ?>
                                     <input type="hidden" name="action" value="close">
                                     <input type="hidden" name="id" value="<?= $l['id'] ?>">
                                     <button type="submit" class="p-2 text-yellow-600 hover:bg-yellow-50 rounded-lg" title="Tutup">
@@ -191,7 +191,7 @@ require_once __DIR__ . '/../../templates/sidebar.php';
                                 </form>
                                 <?php else: ?>
                                 <form method="POST" class="inline">
-                                    <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>">
+                                    <?= csrfField() ?>
                                     <input type="hidden" name="action" value="activate">
                                     <input type="hidden" name="id" value="<?= $l['id'] ?>">
                                     <button type="submit" class="p-2 text-green-600 hover:bg-green-50 rounded-lg" title="Aktifkan">
@@ -202,7 +202,7 @@ require_once __DIR__ . '/../../templates/sidebar.php';
                                 </form>
                                 <?php endif; ?>
                                 <form method="POST" class="inline" onsubmit="return confirm('Yakin hapus?')">
-                                    <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>">
+                                    <?= csrfField() ?>
                                     <input type="hidden" name="action" value="delete">
                                     <input type="hidden" name="id" value="<?= $l['id'] ?>">
                                     <button type="submit" class="p-2 text-red-600 hover:bg-red-50 rounded-lg" title="Hapus">
@@ -220,9 +220,9 @@ require_once __DIR__ . '/../../templates/sidebar.php';
             </table>
         </div>
 
-        <?php if ($totalPages > 1): ?>
+        <?php if ($pagination->total_pages > 1): ?>
         <div class="px-6 py-4 border-t border-gray-200">
-            <?= paginate($page, $totalPages, 'lowongan.php?status=' . $statusFilter . '&page=') ?>
+            <?= $pagination->render() ?>
         </div>
         <?php endif; ?>
     </div>
