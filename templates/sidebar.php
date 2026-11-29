@@ -73,7 +73,7 @@ $roleBadgeClass = match($userRole) {
         </nav>
     </details>
     <!-- Sidebar Desktop -->
-    <aside class="w-64 bg-white border-r border-slate-200/80 hidden lg:flex flex-col flex-shrink-0 fixed h-full overflow-y-auto z-30 shadow-soft">
+    <aside class="portal-dashboard-sidebar w-64 bg-white border-r border-slate-200/80 hidden lg:flex flex-col flex-shrink-0 fixed overflow-y-auto z-30 shadow-soft">
         <!-- Brand / User Info Card -->
         <div class="p-6 border-b border-slate-100 bg-gradient-to-b from-slate-50/70 to-white">
             <div class="flex items-center gap-3">
@@ -128,7 +128,7 @@ $roleBadgeClass = match($userRole) {
     <!-- Main Content Area -->
     <div class="flex-1 lg:ml-64 flex flex-col min-w-0">
         <!-- Top Sticky Header -->
-        <div class="bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-4 lg:px-8 py-4 sticky top-0 z-20 shadow-soft">
+        <div class="portal-dashboard-heading bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-4 lg:px-8 py-4 sticky z-20 shadow-soft">
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <h1 class="text-xl font-extrabold text-slate-900 tracking-tight"><?= e($pageTitle ?? 'Dashboard') ?></h1>

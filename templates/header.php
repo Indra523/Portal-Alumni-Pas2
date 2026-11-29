@@ -55,11 +55,14 @@ $activeMainPath = match ($mainNavPath) {
                             50: '#eff6ff',
                             100: '#dbeafe',
                             200: '#bfdbfe',
+                            300: '#93c5fd',
+                            400: '#60a5fa',
                             500: '#3b82f6',
                             600: '#2563eb',
                             700: '#1d4ed8',
                             800: '#1e40af',
                             900: '#0f172a',
+                            950: '#172554',
                         },
                         secondary: {
                             DEFAULT: '#059669',
@@ -101,6 +104,7 @@ $activeMainPath = match ($mainNavPath) {
 
     <!-- Custom Styles -->
     <link rel="stylesheet" href="<?= base_url('/assets/css/style.css') ?>">
+    <link rel="stylesheet" href="<?= e(base_url('/assets/css/navigation.css')) ?>">
     <?php if ($isPortalHome): ?>
         <link rel="stylesheet" href="<?= e(base_url('/assets/css/homepage.css')) ?>">
         <script defer src="<?= e(base_url('/assets/js/homepage-carousel.js')) ?>"></script>
@@ -111,174 +115,170 @@ $activeMainPath = match ($mainNavPath) {
 <body class="bg-slate-50/80 font-sans text-slate-800 min-h-screen flex flex-col antialiased selection:bg-primary-500 selection:text-white">
 
     <!-- Top Navigation Bar -->
-    <header x-data="{ mobileMenu: false }" class="bg-white/90 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-50 transition-all<?= $isPortalHome ? ' portal-home-header' : '' ?>">
-        <div class="<?= $isPortalHome ? 'portal-home-container' : 'max-w-7xl mx-auto px-4 sm:px-6 lg:px-8' ?>">
-            <div class="flex items-center justify-between gap-2 h-20">
+    <header x-data="{ mobileMenu: false }" class="portal-site-header"
+            @keydown.escape="if (mobileMenu) { mobileMenu = false; $refs.menuToggle.focus() }">
+        <div class="portal-nav-container portal-nav-bar">
 
-                <!-- Logo & School Branding -->
-                <div class="flex items-center gap-3">
-                    <a href="<?= base_url('/') ?>" class="flex min-w-0 items-center gap-2 sm:gap-3 group">
-                        <div class="portal-brand-mark w-9 h-9 sm:w-11 sm:h-11 shrink-0 bg-gradient-to-tr from-primary-700 via-primary-600 to-primary-500 rounded-xl flex items-center justify-center shadow-md shadow-primary-500/20 group-hover:scale-105 group-hover:shadow-primary-500/30 transition-all">
-                            <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/>
+            <!-- Logo & School Branding -->
+            <div class="portal-nav-brand">
+                <a href="<?= e(base_url('/')) ?>">
+                    <div class="portal-brand-mark">
+                        <svg aria-hidden="true" width="24" height="24" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/>
+                        </svg>
+                    </div>
+                    <span>
+                        <strong><?= e($config['app_short']) ?></strong>
+                        <small>SMK Pasundan 2 Bandung</small>
+                    </span>
+                </a>
+            </div>
+
+            <!-- Desktop navigation -->
+            <nav aria-label="Navigasi utama" class="portal-desktop-nav">
+                <?php foreach ($mainNavigation as $navPath => $navLabel): ?>
+                    <?php $activeNav = $activeMainPath === $navPath; ?>
+                    <a href="<?= e(base_url($navPath)) ?>" <?= $activeNav ? 'aria-current="page"' : '' ?>
+                        class="portal-nav-link">
+                        <?= e($navLabel) ?>
+                    </a>
+                <?php endforeach; ?>
+            </nav>
+
+            <!-- Right Side Actions & Profile -->
+            <div class="portal-nav-actions">
+                <?php if ($isLoggedIn): ?>
+                    <?php
+                    $notifCount = getUnreadNotificationCount($userId);
+                    $dashboardUrl = match($userRole) {
+                        'admin' => base_url('/admin/dashboard'),
+                        'alumni' => base_url('/alumni/dashboard'),
+                        'perusahaan' => base_url('/perusahaan/dashboard'),
+                        default => base_url('/'),
+                    };
+                    ?>
+                    <!-- Notification Bell Button -->
+                    <a href="<?= $dashboardUrl ?>" class="hidden sm:block relative p-2.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-xl transition-colors" title="Notifikasi">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/>
+                        </svg>
+                        <?php if ($notifCount > 0): ?>
+                            <span class="absolute top-1.5 right-1.5 w-4 h-4 bg-rose-500 text-white text-[10px] rounded-full flex items-center justify-center font-extrabold ring-2 ring-white animate-pulse"><?= $notifCount > 9 ? '9+' : $notifCount ?></span>
+                        <?php endif; ?>
+                    </a>
+
+                    <!-- User Profile Menu -->
+                    <div class="relative" x-data="{ open: false }" @click.away="open = false"
+                         @keydown.escape.stop="if (open) { open = false; $refs.accountToggle.focus() }">
+                        <button type="button" x-ref="accountToggle" @click="open = !open; mobileMenu = false"
+                                :aria-expanded="open.toString()" aria-controls="site-account-menu" aria-label="Menu akun"
+                                class="flex items-center gap-2.5 pl-2 pr-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:border-primary-300 hover:shadow-sm transition-colors">
+                            <div class="w-8 h-8 rounded-full bg-gradient-to-tr from-primary-600 to-primary-400 text-white flex items-center justify-center font-bold text-xs shadow-sm">
+                                <?= e(getInitials($userName ?? 'U')) ?>
+                            </div>
+                            <div class="text-left hidden sm:block">
+                                <div class="text-sm font-bold text-slate-800 max-w-[110px] truncate leading-tight"><?= e($userName ?? 'User') ?></div>
+                                <div class="text-xs font-semibold text-slate-600 capitalize"><?= e($userRole ?? 'User') ?></div>
+                            </div>
+                            <svg class="w-4 h-4 text-slate-400 transition-transform duration-200" :class="{'rotate-180': open}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
                             </svg>
-                        </div>
-                        <div>
-                            <div class="text-base font-extrabold text-slate-900 tracking-tight group-hover:text-primary transition-colors"><?= e($config['app_short']) ?></div>
-                            <div class="text-xs font-semibold text-slate-500 flex items-center gap-1.5">
-                                <span>SMK Pasundan 2 Bandung</span>
-                                <?php if (!$isPortalHome): ?>
-                                    <span class="hidden xl:inline-block w-1 h-1 rounded-full bg-slate-300"></span>
-                                    <span class="hidden xl:inline text-secondary-600 font-bold">Terakreditasi A</span>
+                        </button>
+
+                        <div id="site-account-menu" x-show="open"
+                             x-transition:enter="transition ease-out duration-150"
+                             x-transition:enter-start="transform opacity-0 scale-95"
+                             x-transition:enter-end="transform opacity-100 scale-100"
+                             x-transition:leave="transition ease-in duration-100"
+                             x-transition:leave-start="transform opacity-100 scale-100"
+                             x-transition:leave-end="transform opacity-0 scale-95"
+                             class="absolute right-0 mt-2 w-60 bg-white rounded-2xl shadow-xl border border-slate-100 py-2 z-50"
+                             style="display: none;">
+                            <div class="px-4 py-2.5 border-b border-slate-100">
+                                <p class="text-xs text-slate-400 font-medium">Masuk sebagai</p>
+                                <p class="text-sm font-bold text-slate-900 truncate"><?= e($userName ?? 'User') ?></p>
+                                <div class="mt-1"><?= roleBadge($userRole ?? '') ?></div>
+                            </div>
+                            <div class="py-1">
+                                <a href="<?= e($dashboardUrl) ?>"
+                                   class="flex items-center gap-2.5 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-primary transition-colors">
+                                    <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+                                    Dashboard Utama
+                                </a>
+                                <?php if ($userRole === 'alumni'): ?>
+                                    <a href="<?= base_url('/alumni/profil') ?>"
+                                       class="flex items-center gap-2.5 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-primary transition-colors">
+                                        <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
+                                        Profil & Riwayat
+                                    </a>
+                                    <a href="<?= base_url('/alumni/tracer-study') ?>"
+                                       class="flex items-center gap-2.5 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-primary transition-colors">
+                                        <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
+                                        Pengisian Tracer Study
+                                    </a>
                                 <?php endif; ?>
                             </div>
-                        </div>
-                    </a>
-                </div>
-
-                <!-- Desktop navigation -->
-                <nav aria-label="Navigasi utama" class="portal-desktop-nav hidden xl:flex items-center <?= $isPortalHome ? '' : 'gap-1 bg-slate-100/80 p-1.5 rounded-full border border-slate-200/60' ?>">
-                    <?php foreach ($mainNavigation as $navPath => $navLabel): ?>
-                        <?php $activeNav = $activeMainPath === $navPath; ?>
-                        <a href="<?= e(base_url($navPath)) ?>" <?= $activeNav ? 'aria-current="page"' : '' ?>
-                            class="<?= $isPortalHome ? 'portal-home-nav-link' : 'whitespace-nowrap px-3 py-2 rounded-full text-xs font-bold transition-colors ' . ($activeNav ? 'bg-white text-primary-700 shadow-sm' : 'text-slate-600 hover:text-slate-900') ?>">
-                            <?= e($navLabel) ?>
-                        </a>
-                    <?php endforeach; ?>
-                </nav>
-
-                <!-- Right Side Actions & Profile -->
-                <div class="flex shrink-0 items-center gap-1 sm:gap-3">
-                    <?php if ($isLoggedIn): ?>
-                        <?php
-                        $notifCount = getUnreadNotificationCount($userId);
-                        $dashboardUrl = match($userRole) {
-                            'admin' => base_url('/admin/dashboard'),
-                            'alumni' => base_url('/alumni/dashboard'),
-                            'perusahaan' => base_url('/perusahaan/dashboard'),
-                            default => base_url('/'),
-                        };
-                        ?>
-                        <!-- Notification Bell Button -->
-                        <a href="<?= $dashboardUrl ?>" class="hidden sm:block relative p-2.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-xl transition-colors" title="Notifikasi">
-                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/>
-                            </svg>
-                            <?php if ($notifCount > 0): ?>
-                                <span class="absolute top-1.5 right-1.5 w-4 h-4 bg-rose-500 text-white text-[10px] rounded-full flex items-center justify-center font-extrabold ring-2 ring-white animate-pulse"><?= $notifCount > 9 ? '9+' : $notifCount ?></span>
-                            <?php endif; ?>
-                        </a>
-
-                        <!-- User Profile Menu -->
-                        <div class="relative" x-data="{ open: false }" @click.away="open = false">
-                            <button @click="open = !open"
-                                    class="flex items-center gap-2.5 pl-2 pr-3 py-1.5 rounded-full border border-slate-200 bg-white hover:border-primary-300 hover:shadow-sm transition-all">
-                                <div class="w-8 h-8 rounded-full bg-gradient-to-tr from-primary-600 to-primary-400 text-white flex items-center justify-center font-bold text-xs shadow-sm">
-                                    <?= e(getInitials($userName ?? 'U')) ?>
-                                </div>
-                                <div class="text-left hidden sm:block">
-                                    <div class="text-xs font-bold text-slate-800 max-w-[110px] truncate leading-tight"><?= e($userName ?? 'User') ?></div>
-                                    <div class="text-[10px] font-semibold text-slate-400 capitalize"><?= e($userRole ?? 'User') ?></div>
-                                </div>
-                                <svg class="w-4 h-4 text-slate-400 transition-transform duration-200" :class="{'rotate-180': open}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
-                                </svg>
-                            </button>
-
-                            <div x-show="open"
-                                 x-transition:enter="transition ease-out duration-150"
-                                 x-transition:enter-start="transform opacity-0 scale-95"
-                                 x-transition:enter-end="transform opacity-100 scale-100"
-                                 x-transition:leave="transition ease-in duration-100"
-                                 x-transition:leave-start="transform opacity-100 scale-100"
-                                 x-transition:leave-end="transform opacity-0 scale-95"
-                                 class="absolute right-0 mt-2 w-60 bg-white rounded-2xl shadow-xl border border-slate-100 py-2 z-50"
-                                 style="display: none;">
-                                <div class="px-4 py-2.5 border-b border-slate-100">
-                                    <p class="text-xs text-slate-400 font-medium">Masuk sebagai</p>
-                                    <p class="text-sm font-bold text-slate-900 truncate"><?= e($userName ?? 'User') ?></p>
-                                    <div class="mt-1"><?= roleBadge($userRole ?? '') ?></div>
-                                </div>
-                                <div class="py-1">
-                                    <a href="<?= e($dashboardUrl) ?>"
-                                       class="flex items-center gap-2.5 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-primary transition-colors">
-                                        <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
-                                        Dashboard Utama
-                                    </a>
-                                    <?php if ($userRole === 'alumni'): ?>
-                                        <a href="<?= base_url('/alumni/profil') ?>"
-                                           class="flex items-center gap-2.5 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-primary transition-colors">
-                                            <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
-                                            Profil & Riwayat
-                                        </a>
-                                        <a href="<?= base_url('/alumni/tracer-study') ?>"
-                                           class="flex items-center gap-2.5 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-primary transition-colors">
-                                            <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
-                                            Pengisian Tracer Study
-                                        </a>
-                                    <?php endif; ?>
-                                </div>
-                                <div class="border-t border-slate-100 pt-1 mt-1">
-                                    <a href="<?= base_url('/logout') ?>"
-                                       class="flex items-center gap-2.5 px-4 py-2 text-xs font-bold text-rose-600 hover:bg-rose-50 transition-colors">
-                                        <svg class="w-4 h-4 text-rose-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
-                                        Keluar Akun
-                                    </a>
-                                </div>
+                            <div class="border-t border-slate-100 pt-1 mt-1">
+                                <a href="<?= base_url('/logout') ?>"
+                                   class="flex items-center gap-2.5 px-4 py-2 text-xs font-bold text-rose-600 hover:bg-rose-50 transition-colors">
+                                    <svg class="w-4 h-4 text-rose-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
+                                    Keluar Akun
+                                </a>
                             </div>
                         </div>
-                    <?php else: ?>
-                        <div class="hidden sm:flex items-center gap-2">
-                            <a href="<?= base_url('/login') ?>"
-                               class="px-4 py-2 text-xs font-bold text-slate-700 hover:text-primary transition-colors">
-                                Masuk
-                            </a>
-                            <a href="<?= base_url('/register') ?>"
-                               class="<?= $isPortalHome ? 'portal-home-button portal-home-button-primary' : 'inline-flex items-center gap-2 px-5 py-2.5 text-xs font-extrabold text-white bg-gradient-to-r from-primary-600 to-primary-700 hover:from-primary-700 hover:to-primary-800 rounded-full shadow-md shadow-primary-500/25 hover:shadow-lg hover:shadow-primary-500/35 hover:-translate-y-0.5 transition-all' ?>">
-                                <span>Daftar Alumni</span>
-                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
-                            </a>
-                        </div>
-                    <?php endif; ?>
+                    </div>
+                <?php else: ?>
+                    <div class="portal-nav-auth">
+                        <a href="<?= e(base_url('/login')) ?>" class="portal-nav-login">
+                            Masuk
+                        </a>
+                        <a href="<?= e(base_url('/register')) ?>" class="portal-nav-register">
+                            <span>Daftar Alumni</span>
+                            <svg aria-hidden="true" width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
+                        </a>
+                    </div>
+                <?php endif; ?>
 
-                    <!-- Mobile Hamburger Button -->
-                    <button @click="mobileMenu = !mobileMenu"
-                            class="xl:hidden p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors"
-                            :aria-expanded="mobileMenu.toString()" aria-controls="site-mobile-menu" aria-label="Menu utama">
-                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path x-show="!mobileMenu" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/>
-                            <path x-show="mobileMenu" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" style="display: none;"/>
-                        </svg>
-                    </button>
-                </div>
+                <!-- Mobile Hamburger Button -->
+                <button type="button" x-ref="menuToggle" @click="mobileMenu = !mobileMenu"
+                        class="portal-nav-toggle"
+                        :aria-expanded="mobileMenu.toString()" aria-controls="site-mobile-menu" aria-label="Menu utama">
+                    <svg aria-hidden="true" width="21" height="21" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path x-show="!mobileMenu" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/>
+                        <path x-show="mobileMenu" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" style="display: none;"/>
+                    </svg>
+                    <span>Menu</span>
+                </button>
             </div>
         </div>
 
         <!-- Mobile Drawer Menu -->
-        <div id="site-mobile-menu" x-show="mobileMenu" @keydown.escape.window="mobileMenu = false"
+        <div id="site-mobile-menu" x-show="mobileMenu" @click.outside="if (!$refs.menuToggle.contains($event.target)) mobileMenu = false"
              x-transition:enter="transition ease-out duration-200"
              x-transition:enter-start="opacity-0 -translate-y-2"
              x-transition:enter-end="opacity-100 translate-y-0"
              x-transition:leave="transition ease-in duration-150"
              x-transition:leave-start="opacity-100 translate-y-0"
              x-transition:leave-end="opacity-0 -translate-y-2"
-             class="xl:hidden border-t border-slate-200/80 bg-white/95 backdrop-blur-md px-4 py-4 space-y-1 shadow-lg"
+             class="portal-mobile-drawer"
              style="display: none;">
-            <nav aria-label="Navigasi utama seluler">
-                <?php foreach ($mainNavigation as $navPath => $navLabel): ?>
-                    <?php $activeNav = $activeMainPath === $navPath; ?>
-                    <a href="<?= e(base_url($navPath)) ?>" <?= $activeNav ? 'aria-current="page"' : '' ?>
-                        class="block px-3 py-2.5 rounded-xl text-sm font-bold <?= $activeNav ? 'bg-primary-50 text-primary-700' : 'text-slate-700 hover:bg-slate-50' ?>">
-                        <?= e($navLabel) ?>
-                    </a>
-                <?php endforeach; ?>
-            </nav>
-            <?php if (!$isLoggedIn): ?>
-                <div class="pt-3 border-t border-slate-100 flex gap-2">
-                    <a href="<?= base_url('/login') ?>" class="flex-1 text-center py-2.5 rounded-xl text-sm font-bold text-slate-700 bg-slate-100">Masuk</a>
-                    <a href="<?= base_url('/register') ?>" class="flex-1 text-center py-2.5 rounded-xl text-sm font-bold text-white bg-primary-600">Daftar</a>
-                </div>
-            <?php endif; ?>
+            <div class="portal-nav-container">
+                <nav aria-label="Navigasi utama seluler" class="portal-mobile-nav">
+                    <?php foreach ($mainNavigation as $navPath => $navLabel): ?>
+                        <?php $activeNav = $activeMainPath === $navPath; ?>
+                        <a href="<?= e(base_url($navPath)) ?>" <?= $activeNav ? 'aria-current="page"' : '' ?>
+                            class="portal-nav-link">
+                            <?= e($navLabel) ?>
+                        </a>
+                    <?php endforeach; ?>
+                </nav>
+                <?php if (!$isLoggedIn): ?>
+                    <div class="portal-mobile-auth">
+                        <a href="<?= e(base_url('/login')) ?>" class="portal-nav-login">Masuk</a>
+                        <a href="<?= e(base_url('/register')) ?>" class="portal-nav-register">Daftar Alumni</a>
+                    </div>
+                <?php endif; ?>
+            </div>
         </div>
     </header>
 

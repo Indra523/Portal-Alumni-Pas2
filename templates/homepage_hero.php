@@ -24,7 +24,6 @@ $statisticIcons = [
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 12h15m-6-6 6 6-6 6"/>
                         </svg>
                     </a>
-                    <a class="portal-home-button portal-home-button-outline" href="<?= e(base_url('/kiprah-alumni')) ?>">Lihat Kiprah Alumni</a>
                 </div>
             </div>
             <?php require __DIR__ . '/homepage_carousel.php'; ?>

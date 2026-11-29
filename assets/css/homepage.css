@@ -10,41 +10,6 @@
     margin-inline: auto;
 }
 
-.portal-home-header {
-    background: rgb(248 250 255 / 92%);
-    border-bottom: 0;
-    color: var(--portal-navy);
-}
-
-.portal-home-header .portal-home-container > div { height: 5.375rem; }
-
-.portal-home-header .portal-brand-mark {
-    background: var(--portal-blue);
-    box-shadow: none;
-}
-
-.portal-home-header .portal-desktop-nav { gap: clamp(.75rem, 2.1vw, 2.25rem); }
-
-.portal-home-nav-link {
-    position: relative;
-    color: var(--portal-navy);
-    font-size: .875rem;
-    font-weight: 600;
-    white-space: nowrap;
-    padding: .875rem .125rem;
-}
-
-.portal-home-nav-link:hover,
-.portal-home-nav-link[aria-current="page"] { color: var(--portal-blue); }
-
-.portal-home-nav-link[aria-current="page"]::after {
-    position: absolute;
-    inset: auto 0 0;
-    height: 2px;
-    background: var(--portal-blue);
-    content: "";
-}
-
 .portal-home-hero {
     position: relative;
     isolation: isolate;
@@ -152,14 +117,12 @@
     transition: background-color .18s, border-color .18s;
 }
 
-.portal-home-header .portal-home-button { min-height: 2.9375rem; }
 .portal-home-button-primary { background: var(--portal-blue); color: #fff; }
 .portal-home-button-primary:hover { background: var(--portal-blue-hover); border-color: var(--portal-blue-hover); }
 .portal-home-button-outline { background: rgb(255 255 255 / 70%); color: var(--portal-navy); }
 .portal-home-button-outline:hover { background: #e8efff; }
 
 .portal-home-button:focus-visible,
-.portal-home-nav-link:focus-visible,
 .portal-carousel button:focus-visible {
     outline: 2px solid var(--portal-blue-hover);
     outline-offset: 4px;
@@ -312,12 +275,6 @@
 }
 .portal-home-heading + p { color: var(--portal-muted); font-size: clamp(.9375rem, 1.08vw, 1.125rem); }
 
-@media (min-width: 1280px) {
-    .portal-home-header .portal-brand-mark { width: 3.375rem; height: 3.375rem; border-radius: 1rem; }
-    .portal-home-header .portal-brand-mark + div > div:first-child { font-size: 1.1875rem; }
-    .portal-home-header .portal-brand-mark + div > div:last-child { font-size: .875rem; font-weight: 500; }
-}
-
 @media (max-width: 1199px) {
     .portal-home-container { width: calc(100% - 3rem); }
     .portal-carousel { margin-right: 0; }
@@ -337,7 +294,6 @@
 
 @media (max-width: 540px) {
     .portal-home-container { width: calc(100% - 2rem); }
-    .portal-home-header .portal-home-container > div { height: 4.5rem; }
     .portal-home-hero { padding-top: 2.25rem; }
     .portal-hero-layout { gap: 1.75rem; }
     .portal-hero-copy h1 { font-size: clamp(2.25rem, 9vw, 3rem); }

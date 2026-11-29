@@ -148,41 +148,7 @@ $csrfToken = generateCsrfToken();
 $pageTitle = 'Pengajuan Legalisir Dokumen';
 $pageSubtitle = 'Verifikasi dan proses permohonan legalisir ijazah serta transkrip nilai alumni';
 ?>
-<!DOCTYPE html>
-<html lang="id" class="h-full bg-slate-50">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?= e($pageTitle) ?> - Portal Alumni SMK Pasundan 2 Bandung</title>
-
-    <!-- Tailwind CSS CDN -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    colors: {
-                        primary: {
-                            50: '#eff6ff', 100: '#dbeafe', 200: '#bfdbfe', 300: '#93c5fd',
-                            400: '#60a5fa', 500: '#3b82f6', 600: '#2563eb', 700: '#1d4ed8',
-                            800: '#1e40af', 900: '#1e3a8a', 950: '#172554',
-                        }
-                    },
-                    fontFamily: {
-                        sans: ['Plus Jakarta Sans', 'Inter', 'sans-serif'],
-                    }
-                }
-            }
-        }
-    </script>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="<?= base_url('/assets/css/style.css') ?>">
-    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
-</head>
-<body class="font-sans antialiased text-slate-800 bg-slate-50/60">
-
+<?php require_once __DIR__ . '/../../templates/header.php'; ?>
 <?php require_once __DIR__ . '/../../templates/sidebar.php'; ?>
 
 <!-- Content Area Inside Sidebar Container -->
@@ -375,5 +341,6 @@ $pageSubtitle = 'Verifikasi dan proses permohonan legalisir ijazah serta transkr
 
 <?php require_once __DIR__ . '/../../templates/footer_sidebar.php'; ?>
 
+</main>
 </body>
 </html>
