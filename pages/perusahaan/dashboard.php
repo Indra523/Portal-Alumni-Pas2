@@ -24,6 +24,10 @@ $totalLowongan = $db->count("SELECT COUNT(*) FROM lowongan WHERE perusahaan_id =
 $lowonganAktif = $db->count("SELECT COUNT(*) FROM lowongan WHERE perusahaan_id = ? AND status = 'active'", [$companyId]);
 $totalPelamar = $db->count("SELECT COUNT(*) FROM lamaran l JOIN lowongan lk ON l.lowongan_id = lk.id WHERE lk.perusahaan_id = ?", [$companyId]);
 $totalViews = $db->selectOne("SELECT COALESCE(SUM(views), 0) as total FROM lowongan WHERE perusahaan_id = ?", [$companyId])['total'];
+$notifications = $db->select(
+    "SELECT judul, pesan, created_at FROM notifikasi WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT 5",
+    [$userId]
+);
 
 // Recent applications (last 10)
 $recentApplications = $db->select("
@@ -36,8 +40,8 @@ $recentApplications = $db->select("
     LIMIT 10
 ", [$companyId]);
 
-$pageTitle = 'Dashboard';
-$pageSubtitle = 'Selamat datang, ' . e($company['nama_perusahaan']);
+$pageTitle = 'Dashboard Perusahaan';
+$pageSubtitle = 'Selamat datang, ' . $company['nama_perusahaan'];
 $isDashboard = true;
 
 require_once __DIR__ . '/../../templates/header.php';
@@ -226,6 +230,10 @@ require_once __DIR__ . '/../../templates/sidebar.php';
             </div>
         <?php endif; ?>
     </div>
+</div>
+
+<div class="mt-6">
+    <?php require __DIR__ . '/../../templates/notification_feed.php'; ?>
 </div>
 
 <?php require_once __DIR__ . '/../../templates/footer_sidebar.php'; ?>

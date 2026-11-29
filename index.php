@@ -117,6 +117,8 @@ if (isset($routes[$requestUri])) {
         $notFound = false;
         $pageTitle = $route['title'];
         $pageSubtitle = '';
+        $isDashboardLayout = isset($route['role']) &&
+            preg_match('#^/(admin|alumni|perusahaan)/#', $requestUri) === 1;
 
         if (isLoggedIn()) {
             $pageSubtitle = 'Selamat datang, ' . (getUserName() ?? 'User');

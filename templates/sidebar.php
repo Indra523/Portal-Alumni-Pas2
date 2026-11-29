@@ -8,7 +8,6 @@
 
 $currentPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
 $userRole = getUserRole();
-$userName = getUserName();
 
 $menuItems = [];
 
@@ -52,48 +51,27 @@ $roleLabel = match($userRole) {
     default => 'Pengguna',
 };
 
-$roleBadgeClass = match($userRole) {
-    'admin' => 'bg-indigo-50 text-indigo-700 border-indigo-200',
-    'alumni' => 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    'perusahaan' => 'bg-amber-50 text-amber-700 border-amber-200',
-    default => 'bg-slate-100 text-slate-700 border-slate-200',
-};
 ?>
 
 <div class="flex flex-col lg:flex-row min-h-screen bg-slate-50/60">
-    <details class="lg:hidden border-b border-slate-200 bg-white px-4 py-3">
-        <summary class="cursor-pointer font-semibold text-slate-900">Menu dasbor</summary>
-        <nav aria-label="Navigasi dasbor" class="mt-3 grid gap-1">
-            <?php foreach ($menuItems as $item): ?>
-                <a class="rounded-lg px-3 py-2 text-sm <?= $item['active'] ? 'bg-primary-600 text-white' : 'text-slate-700 hover:bg-slate-100' ?>"
-                   href="<?= e($item['url']) ?>"<?= $item['active'] ? ' aria-current="page"' : '' ?>><?= e($item['label']) ?></a>
-            <?php endforeach; ?>
-            <a class="px-3 py-2 text-sm" href="<?= e(base_url('/')) ?>">Halaman utama</a>
-            <a class="px-3 py-2 text-sm text-rose-700" href="<?= e(base_url('/logout')) ?>">Keluar akun</a>
-        </nav>
-    </details>
     <!-- Sidebar Desktop -->
     <aside class="portal-dashboard-sidebar w-64 bg-white border-r border-slate-200/80 hidden lg:flex flex-col flex-shrink-0 fixed overflow-y-auto z-30 shadow-soft">
-        <!-- Brand / User Info Card -->
-        <div class="p-6 border-b border-slate-100 bg-gradient-to-b from-slate-50/70 to-white">
-            <div class="flex items-center gap-3">
-                <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-primary-700 via-primary-600 to-primary-500 text-white flex items-center justify-center font-bold text-base shadow-md shadow-primary-500/20 flex-shrink-0">
-                    <?= e(getInitials($userName ?? 'U')) ?>
-                </div>
-                <div class="min-w-0">
-                    <p class="text-sm font-extrabold text-slate-900 truncate leading-tight"><?= e($userName ?? 'User') ?></p>
-                    <span class="inline-flex items-center px-2 py-0.5 mt-1 rounded-full text-[10px] font-bold border <?= $roleBadgeClass ?>">
-                        <?= $roleLabel ?>
-                    </span>
-                </div>
+        <div class="flex items-center gap-3 px-5 py-4 border-b border-slate-100">
+            <div class="portal-brand-mark">
+                <svg aria-hidden="true" width="23" height="23" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.25v13m0-13C9.5 4.53 5.94 4.53 3 6.25v13c2.94-1.72 6.5-1.72 9 0m0-13c2.5-1.72 6.06-1.72 9 0v13c-2.94-1.72-6.5-1.72-9 0"/>
+                </svg>
+            </div>
+            <div>
+                <p class="text-base font-extrabold text-slate-900 tracking-tight">Alumni Portal</p>
+                <p class="text-xs font-semibold text-slate-600"><?= e($roleLabel) ?></p>
             </div>
         </div>
 
         <!-- Navigation Links -->
-        <nav class="flex-1 p-4 space-y-1.5">
-            <div class="px-3 pb-2 text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">Navigasi Utama</div>
+        <nav class="flex-1 p-4 space-y-1.5" aria-label="Navigasi dasbor">
             <?php foreach ($menuItems as $item): ?>
-                <a href="<?= e($item['url']) ?>"
+                <a href="<?= e($item['url']) ?>"<?= $item['active'] ? ' aria-current="page"' : '' ?>
                    class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all duration-150 group
                           <?= $item['active']
                               ? 'bg-primary-600 text-white shadow-md shadow-primary-500/25'
@@ -108,19 +86,12 @@ $roleBadgeClass = match($userRole) {
 
         <!-- Bottom Actions -->
         <div class="p-4 border-t border-slate-100 bg-slate-50/50 space-y-1">
-            <a href="<?= base_url('/') ?>"
+            <a href="<?= e(base_url('/')) ?>"
                class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-white hover:text-slate-900 hover:shadow-sm transition-all">
                 <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/>
                 </svg>
-                <span>Halaman Utama</span>
-            </a>
-            <a href="<?= base_url('/logout') ?>"
-               class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-rose-600 hover:bg-rose-50 transition-colors">
-                <svg class="w-4 h-4 text-rose-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/>
-                </svg>
-                <span>Keluar Akun</span>
+                <span>Kembali ke Portal</span>
             </a>
         </div>
     </aside>
@@ -128,19 +99,40 @@ $roleBadgeClass = match($userRole) {
     <!-- Main Content Area -->
     <div class="flex-1 lg:ml-64 flex flex-col min-w-0">
         <!-- Top Sticky Header -->
-        <div class="portal-dashboard-heading bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-4 lg:px-8 py-4 sticky z-20 shadow-soft">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                    <h1 class="text-xl font-extrabold text-slate-900 tracking-tight"><?= e($pageTitle ?? 'Dashboard') ?></h1>
-                    <p class="text-xs font-medium text-slate-500 mt-0.5"><?= e($pageSubtitle ?? '') ?></p>
-                </div>
-                <?php if (isset($pageActions)): ?>
-                    <div class="flex items-center gap-2">
-                        <?= $pageActions ?>
-                    </div>
+        <div class="portal-dashboard-heading">
+            <div class="min-w-0">
+                <h1 class="text-base sm:text-xl font-extrabold text-slate-900 tracking-tight break-words"><?= e($pageTitle ?? 'Dashboard') ?></h1>
+                <?php if (!empty($pageSubtitle)): ?>
+                    <p class="hidden sm:block text-xs font-medium text-slate-600 mt-0.5"><?= e($pageSubtitle) ?></p>
                 <?php endif; ?>
+            </div>
+            <div class="portal-dashboard-controls">
+                <details class="portal-dashboard-menu lg:hidden" x-data
+                         @click.outside="$el.open = false"
+                         @keydown.escape="if ($el.open) { $el.open = false; $refs.toggle.focus() }">
+                    <summary class="portal-dashboard-menu-toggle" x-ref="toggle">
+                        <svg aria-hidden="true" width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/>
+                        </svg>
+                        <span class="sr-only">Menu Dasbor</span>
+                    </summary>
+                    <nav aria-label="Navigasi dasbor" class="portal-dashboard-menu-panel">
+                        <?php foreach ($menuItems as $item): ?>
+                            <a class="rounded-lg px-3 py-2.5 text-sm font-semibold <?= $item['active'] ? 'bg-primary-50 text-primary-700' : 'text-slate-700 hover:bg-slate-100' ?>"
+                               href="<?= e($item['url']) ?>"<?= $item['active'] ? ' aria-current="page"' : '' ?>><?= e($item['label']) ?></a>
+                        <?php endforeach; ?>
+                        <a class="rounded-lg px-3 py-2.5 text-sm font-bold text-primary-700 hover:bg-primary-50" href="<?= e(base_url('/')) ?>">Kembali ke Portal</a>
+                    </nav>
+                </details>
+                <?php require __DIR__ . '/account_actions.php'; ?>
             </div>
         </div>
 
         <!-- Page Content -->
         <div class="p-4 lg:p-8 min-w-0">
+            <?php require __DIR__ . '/flash.php'; ?>
+            <?php if (isset($pageActions)): ?>
+                <div class="flex flex-wrap items-center justify-end gap-2 mb-4">
+                    <?= $pageActions ?>
+                </div>
+            <?php endif; ?>
