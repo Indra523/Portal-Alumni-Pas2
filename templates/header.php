@@ -15,7 +15,6 @@ $userId = getUserId();
 $mainNavigation = [
     '/' => 'Beranda',
     '/alumni' => 'Jejaring Alumni',
-    '/kiprah-alumni' => 'Kiprah Alumni',
     '/lowongan' => 'Karier BKK',
     '/layanan-alumni' => 'Layanan Alumni',
     '/berita' => 'Berita',
@@ -25,7 +24,6 @@ $mainNavPath = rtrim($currentPath ?: '/', '/') ?: '/';
 $activeMainPath = match ($mainNavPath) {
     '/lowongan/detail', '/alumni/lowongan' => '/lowongan',
     '/berita/detail' => '/berita',
-    '/kiprah-alumni/detail' => '/kiprah-alumni',
     default => $mainNavPath,
 };
 ?>

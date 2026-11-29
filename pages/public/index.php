@@ -116,18 +116,24 @@ require_once __DIR__ . '/../../templates/header.php';
 <?php if ($featuredSpotlights): ?>
 <section class="border-b border-slate-200 bg-white py-12 sm:py-16" aria-labelledby="kiprah-beranda">
     <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div class="mb-6 flex flex-wrap items-end justify-between gap-3">
-            <div>
-                <h2 id="kiprah-beranda" class="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">Kiprah Alumni</h2>
-                <p class="mt-2 text-sm leading-relaxed text-slate-600">Cerita tentang prestasi, karya, dan perjalanan alumni setelah lulus.</p>
-            </div>
-            <a href="<?= e(base_url('/kiprah-alumni')) ?>" class="font-bold text-primary-700 underline underline-offset-4">Lihat semua kiprah</a>
+        <div class="mb-6">
+            <h2 id="kiprah-beranda" class="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">Kiprah Alumni</h2>
+            <p class="mt-2 text-sm leading-relaxed text-slate-600">Cerita tentang prestasi, karya, dan perjalanan alumni setelah lulus.</p>
         </div>
         <ul class="grid items-stretch gap-5 sm:grid-cols-2 lg:grid-cols-3">
             <?php foreach ($featuredSpotlights as $spotlight): ?>
                 <?php require __DIR__ . '/../../templates/spotlight_card.php'; ?>
             <?php endforeach; ?>
         </ul>
+        <div class="mt-8 flex justify-center sm:mt-10">
+            <a href="<?= e(base_url('/kiprah-alumni')) ?>"
+               class="inline-flex items-center justify-center gap-3 rounded-xl bg-primary-700 px-6 py-3.5 text-center text-sm font-bold text-white shadow-sm transition-colors hover:bg-primary-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary-700">
+                <span>Lihat Semua Kiprah Alumni</span>
+                <svg aria-hidden="true" class="h-4 w-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/>
+                </svg>
+            </a>
+        </div>
     </div>
 </section>
 <?php endif; ?>
