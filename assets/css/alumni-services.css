@@ -1,0 +1,246 @@
+.alumni-services {
+    --service-ink: #102451;
+    --service-muted: #465b78;
+    --service-blue: #174fd3;
+    --service-blue-dark: #123da6;
+    --service-border: #dce5f0;
+    background: #fff;
+    color: var(--service-ink);
+}
+
+.alumni-services-wrap {
+    width: min(86.25%, 91rem);
+    margin-inline: auto;
+}
+
+main:has(> .alumni-services) + .portal-footer-spaced {
+    margin-top: 0;
+}
+
+.alumni-services-hero {
+    padding-block: clamp(1.75rem, 4vw, 3.25rem);
+    border-bottom: 1px solid var(--service-border);
+    background: linear-gradient(112deg, #f4f8ff, #eaf2ff);
+}
+
+.alumni-services-hero h1 {
+    font-size: clamp(2.125rem, 4.8vw, 3.75rem);
+    font-weight: 800;
+    letter-spacing: -.05em;
+    line-height: 1.1;
+}
+
+.alumni-services-hero p {
+    max-width: 56ch;
+    margin-top: .625rem;
+    color: var(--service-muted);
+    font-size: clamp(.9375rem, 1.35vw, 1.125rem);
+    line-height: 1.6;
+}
+
+.alumni-services-content {
+    padding-block: clamp(1.5rem, 3vw, 2.5rem) clamp(2rem, 4vw, 3.5rem);
+}
+
+.alumni-services-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.16fr) minmax(0, 1fr);
+    gap: clamp(.875rem, 2.2vw, 1.5rem);
+}
+
+.alumni-services-grid section {
+    scroll-margin-top: calc(var(--portal-nav-height, 4.5rem) + 1rem);
+    border: 1px solid var(--service-border);
+    border-radius: 1rem;
+}
+
+.alumni-services-documents {
+    padding: clamp(1.25rem, 3vw, 2.375rem);
+    background: linear-gradient(135deg, #edf4ff, #f8faff);
+}
+
+.alumni-service-icon {
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    border: 1px solid #d7e4fa;
+    border-radius: .75rem;
+    background: #eef4ff;
+    color: var(--service-blue);
+}
+
+.alumni-services-documents .alumni-service-icon {
+    width: 3.25rem;
+    height: 3.25rem;
+    margin-bottom: 1rem;
+    background: #fff;
+}
+
+.alumni-services-documents h2 {
+    font-size: clamp(1.5rem, 3vw, 2.25rem);
+    font-weight: 800;
+    letter-spacing: -.045em;
+    line-height: 1.2;
+}
+
+.alumni-services-grid p,
+.alumni-service-requirements ul {
+    color: var(--service-muted);
+    font-size: .9375rem;
+    line-height: 1.6;
+}
+
+.alumni-services-grid h2 + p {
+    max-width: 51ch;
+    margin-top: .4375rem;
+}
+
+.alumni-service-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .625rem;
+    margin-top: 1.25rem;
+}
+
+.alumni-service-button,
+.alumni-service-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .375rem;
+    min-height: 2.75rem;
+    border: 1px solid transparent;
+    border-radius: .625rem;
+    font-size: .875rem;
+    font-weight: 800;
+    text-align: center;
+}
+
+.alumni-service-button {
+    padding: .5rem .875rem;
+}
+
+.alumni-service-primary {
+    background: var(--service-blue);
+    color: #fff;
+}
+
+.alumni-service-primary:hover {
+    background: var(--service-blue-dark);
+}
+
+.alumni-service-secondary {
+    border-color: #b5cbf2;
+    background: #fff;
+    color: var(--service-blue-dark);
+}
+
+.alumni-service-secondary:hover {
+    background: #eaf2ff;
+}
+
+.alumni-service-requirements {
+    margin-top: 1.25rem;
+    border-top: 1px solid #d4e1f5;
+}
+
+.alumni-service-requirements summary {
+    display: list-item;
+    width: fit-content;
+    min-height: 2.75rem;
+    padding-block: .6875rem;
+    color: var(--service-blue-dark);
+    cursor: pointer;
+    font-size: .875rem;
+    font-weight: 800;
+}
+
+.alumni-service-requirements ul {
+    padding-inline-start: 1.125rem;
+    list-style: disc;
+}
+
+.alumni-service-requirements li + li,
+.alumni-service-requirements p {
+    margin-top: .375rem;
+}
+
+.alumni-services-secondary {
+    display: grid;
+    align-content: start;
+    gap: clamp(.875rem, 2.2vw, 1.5rem);
+}
+
+.alumni-services-panel {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: .875rem;
+    padding: clamp(1rem, 2.4vw, 1.625rem);
+    background: #fff;
+}
+
+.alumni-services-panel h2 {
+    font-size: clamp(1.1875rem, 2vw, 1.375rem);
+    font-weight: 800;
+    letter-spacing: -.025em;
+}
+
+.alumni-service-link {
+    margin-top: .1875rem;
+    color: var(--service-blue-dark);
+}
+
+.alumni-service-link svg {
+    flex: none;
+}
+
+.alumni-service-link:hover,
+.alumni-service-account a,
+.alumni-service-requirements summary:hover {
+    text-decoration: underline;
+    text-underline-offset: .2em;
+}
+
+.alumni-service-account {
+    margin-top: 1.125rem;
+    color: var(--service-muted);
+    font-size: .875rem;
+}
+
+.alumni-service-account a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    color: var(--service-blue-dark);
+    font-weight: 800;
+}
+
+.alumni-services :is(a, summary):focus-visible {
+    outline: 2px solid var(--service-blue-dark);
+    outline-offset: 3px;
+}
+
+@media (max-width: 860px) {
+    .alumni-services-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (max-width: 720px) {
+    .alumni-services-wrap {
+        width: calc(100% - 2rem);
+    }
+}
+
+@media (max-width: 520px) {
+    .alumni-service-actions {
+        display: grid;
+    }
+
+    .alumni-service-account a {
+        display: flex;
+        width: fit-content;
+    }
+}

@@ -102,7 +102,7 @@ require_once __DIR__ . '/../../templates/sidebar.php';
 <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
     <!-- Form Side -->
     <div class="lg:col-span-5 bg-white p-6 rounded-xl shadow-sm border border-gray-100 h-fit">
-        <h3 class="text-lg font-bold text-gray-800 mb-4 flex items-center gap-2">
+        <h3 id="ajukan-dokumen" tabindex="-1" class="scroll-mt-24 text-lg font-bold text-gray-800 mb-4 flex items-center gap-2">
             <svg class="w-5 h-5 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v3m0 0v3m0-3h3m-3 0H9m12 0a9 9 0 11-18 0 9 9 0 0118 0z"/>
             </svg>
@@ -143,8 +143,8 @@ require_once __DIR__ . '/../../templates/sidebar.php';
             </div>
 
             <div>
-                <label class="block text-sm font-semibold text-gray-700 mb-1">File Pendukung (PDF/JPG/PNG, max 5MB)</label>
-                <input type="file" name="file_pendukung" accept=".pdf,.jpg,.jpeg,.png" class="w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100">
+                <label for="file-pendukung" class="block text-sm font-semibold text-gray-700 mb-1">Lampiran opsional (PDF, JPG, atau PNG, maks. <?= e(str_replace('.', ',', (string) ($config['upload_max_size'] / 1048576))) ?> MB)</label>
+                <input type="file" id="file-pendukung" name="file_pendukung" accept=".pdf,.jpg,.jpeg,.png" class="w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100">
             </div>
 
             <button type="submit" class="w-full px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold transition flex items-center justify-center gap-2">
@@ -158,7 +158,7 @@ require_once __DIR__ . '/../../templates/sidebar.php';
 
     <!-- History Side -->
     <div class="lg:col-span-7 bg-white p-6 rounded-xl shadow-sm border border-gray-100">
-        <h3 class="text-lg font-bold text-gray-800 mb-4 flex items-center gap-2">
+        <h3 id="riwayat-pengajuan" tabindex="-1" class="scroll-mt-24 text-lg font-bold text-gray-800 mb-4 flex items-center gap-2">
             <svg class="w-5 h-5 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
             </svg>

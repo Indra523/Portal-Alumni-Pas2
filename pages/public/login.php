@@ -7,11 +7,16 @@
  * =====================================================
  */
 
+$alumniServices = require __DIR__ . '/../../config/alumni_services.php';
+$serviceKey = (string) filter_input(INPUT_GET, 'layanan');
+$returnService = $alumniServices[$serviceKey] ?? null;
+$returnJob = filter_input(INPUT_GET, 'lowongan', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+
 // Redirect if already logged in
 if (isLoggedIn()) {
     $dashboardUrl = match (getUserRole()) {
         'admin' => base_url('/admin/dashboard'),
-        'alumni' => base_url('/alumni/dashboard'),
+        'alumni' => base_url($returnService['path'] ?? '/alumni/dashboard'),
         'perusahaan' => base_url('/perusahaan/dashboard'),
         default => base_url('/')
     };
@@ -19,7 +24,6 @@ if (isLoggedIn()) {
     exit;
 }
 
-$returnJob = filter_input(INPUT_GET, 'lowongan', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
 $errors = [];
 $old = [];
 
@@ -52,7 +56,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 // Login successful
                 $redirectUrl = match ($userRole) {
                     'admin' => base_url('/admin/dashboard'),
-                    'alumni' => base_url($returnJob ? '/lowongan/detail?id=' . $returnJob : '/alumni/dashboard'),
+                    'alumni' => base_url($returnJob ? '/lowongan/detail?id=' . $returnJob : ($returnService['path'] ?? '/alumni/dashboard')),
                     'perusahaan' => base_url('/perusahaan/dashboard'),
                     default => base_url('/')
                 };
@@ -83,7 +87,13 @@ $pageTitle = 'Masuk ke Portal';
         <div class="text-center mb-8">
             <img class="inline-block w-16 h-16 object-contain mb-4" src="<?= e(base_url('/assets/img/logo-smk-pasundan-2.png')) ?>" alt="Logo SMK Pasundan 2 Bandung" width="380" height="400">
             <h1 class="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">Selamat Datang Kembali</h1>
-            <p class="text-sm text-slate-500 mt-1">Masuk ke Portal Alumni & Tracer Study SMK Pasundan 2</p>
+            <p class="text-sm text-slate-500 mt-1">
+                <?php if ($returnService && !$returnJob): ?>
+                    Masuk dengan akun alumni untuk melanjutkan ke <?= e($returnService['loginLabel']) ?>.
+                <?php else: ?>
+                    Masuk ke Portal Alumni &amp; Tracer Study SMK Pasundan 2
+                <?php endif; ?>
+            </p>
         </div>
 
         <!-- Main Card -->
