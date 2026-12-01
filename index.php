@@ -52,6 +52,7 @@ $routes = [
     '/berita/detail' => ['file' => __DIR__ . '/pages/public/berita_detail.php', 'title' => 'Detail Berita'],
     '/layanan-alumni' => ['file' => __DIR__ . '/pages/public/layanan_alumni.php', 'title' => 'Layanan Alumni'],
     '/tentang' => ['file' => __DIR__ . '/pages/public/tentang.php', 'title' => 'Tentang'],
+    '/tentang/foto' => ['file' => __DIR__ . '/pages/public/tentang_foto.php', 'title' => 'Foto sekolah'],
 
     // Alumni routes
     '/alumni/dashboard' => ['file' => __DIR__ . '/pages/alumni/dashboard.php', 'title' => 'Dashboard Alumni', 'role' => 'alumni'],
@@ -86,6 +87,7 @@ $routes = [
     '/admin/jurusan-beranda' => ['file' => __DIR__ . '/pages/admin/jurusan_beranda.php', 'title' => 'Jurusan Beranda', 'role' => 'admin'],
     '/admin/kiprah-alumni' => ['file' => __DIR__ . '/pages/admin/kiprah_alumni.php', 'title' => 'Kelola Kiprah Alumni', 'role' => 'admin'],
     '/admin/berita' => ['file' => __DIR__ . '/pages/admin/berita.php', 'title' => 'Kelola Berita', 'role' => 'admin'],
+    '/admin/tentang' => ['file' => __DIR__ . '/pages/admin/tentang.php', 'title' => 'Kelola Halaman Tentang', 'role' => 'admin'],
     '/admin/berita/tambah' => ['file' => __DIR__ . '/pages/admin/berita_tambah.php', 'title' => 'Tambah Berita', 'role' => 'admin'],
     '/admin/berita/edit' => ['file' => __DIR__ . '/pages/admin/berita_edit.php', 'title' => 'Edit Berita', 'role' => 'admin'],
     '/admin/laporan' => ['file' => __DIR__ . '/pages/admin/laporan.php', 'title' => 'Laporan', 'role' => 'admin'],

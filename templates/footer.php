@@ -1,7 +1,7 @@
 <?php
 $config = require __DIR__ . '/../config/config.php';
-$mapUrl = 'https://www.google.com/maps/search/?api=1&query=' . rawurlencode($config['school_address']);
-$phoneNumber = preg_replace('/[^0-9+]/', '', $config['school_phone']);
+require_once __DIR__ . '/../lib/portal_about.php';
+$footerContact = portalAboutContact($aboutFooterContent ?? portalAboutContent($config));
 ?>
     </main>
 
@@ -42,15 +42,15 @@ $phoneNumber = preg_replace('/[^0-9+]/', '', $config['school_phone']);
                 </nav>
 
                 <div class="portal-footer-contact">
-                    <h2>Sekretariat &amp; BKK</h2>
+                    <h2>Kontak Sekolah</h2>
                     <address>
-                        <p><?= e($config['school_address']) ?></p>
+                        <p><?= e($footerContact['address']) ?></p>
                         <ul role="list">
-                            <li><a href="<?= e('tel:' . $phoneNumber) ?>"><?= e($config['school_phone']) ?></a></li>
-                            <li><a href="<?= e('mailto:' . $config['admin_email']) ?>"><?= e($config['admin_email']) ?></a></li>
+                            <li><a href="<?= e($footerContact['tel']) ?>"><?= e($footerContact['phone']) ?></a></li>
+                            <li><a href="<?= e($footerContact['mailto']) ?>"><?= e($footerContact['email']) ?></a></li>
                         </ul>
                     </address>
-                    <a class="portal-footer-map" href="<?= e($mapUrl) ?>">
+                    <a class="portal-footer-map" href="<?= e($footerContact['map']) ?>">
                         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M20 10c0 5-8 11-8 11s-8-6-8-11a8 8 0 1 1 16 0Z"/>
                             <circle cx="12" cy="10" r="2.5"/>

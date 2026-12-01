@@ -1,0 +1,234 @@
+.about-page {
+    --about-ink: #102451;
+    --about-muted: #465b78;
+    --about-blue: #174fd3;
+    --about-blue-dark: #123da6;
+    --about-line: #dce5f0;
+    background: #fff;
+    color: var(--about-ink);
+}
+
+.about-wrap {
+    width: min(86.25%, 91rem);
+    margin-inline: auto;
+}
+
+main:has(> .about-page) + .portal-footer-spaced {
+    margin-top: 0;
+}
+
+.about-preview {
+    border-bottom: 1px solid #edd7aa;
+    background: #fff7e4;
+    color: #694511;
+    font-size: .875rem;
+    font-weight: 750;
+}
+
+.about-preview .about-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    min-height: 2.75rem;
+    align-items: center;
+    justify-content: space-between;
+    gap: .25rem 1rem;
+}
+
+.about-preview a {
+    display: inline-flex;
+    min-height: 2.75rem;
+    align-items: center;
+    text-decoration: underline;
+    text-underline-offset: .18em;
+}
+
+.about-hero {
+    border-bottom: 1px solid var(--about-line);
+    background:
+        radial-gradient(ellipse at 82% 5%, #e1edff, transparent 65%),
+        #f3f7ff;
+}
+
+.about-hero-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.03fr) minmax(0, 1fr);
+    align-items: center;
+    gap: clamp(1.25rem, 5vw, 5rem);
+    padding-block: clamp(1.875rem, 4vw, 3.625rem);
+}
+
+.about-school {
+    margin-bottom: .625rem;
+    color: var(--about-blue-dark);
+    font-size: .8125rem;
+    font-weight: 800;
+    letter-spacing: .065em;
+    text-transform: uppercase;
+}
+
+.about-hero h1 {
+    max-width: 15ch;
+    overflow-wrap: anywhere;
+    font-size: clamp(2.125rem, 4.6vw, 4rem);
+    font-weight: 800;
+    letter-spacing: -.05em;
+    line-height: 1.09;
+}
+
+.about-intro {
+    max-width: 42ch;
+    margin-top: .875rem;
+    color: var(--about-muted);
+    font-size: clamp(.9375rem, 1.4vw, 1.125rem);
+    line-height: 1.65;
+    overflow-wrap: anywhere;
+}
+
+.about-primary {
+    display: inline-flex;
+    min-height: 2.75rem;
+    align-items: center;
+    gap: .5rem;
+    margin-top: 1.25rem;
+    padding: .5rem .875rem;
+    border-radius: .625rem;
+    background: var(--about-blue);
+    color: #fff;
+    font-size: .875rem;
+    font-weight: 800;
+}
+
+.about-primary:hover {
+    background: var(--about-blue-dark);
+}
+
+.about-hero-photo {
+    display: block;
+    width: 100%;
+    height: clamp(11rem, 23vw, 21rem);
+    border: 1px solid #d1def2;
+    border-radius: 1rem;
+    object-fit: cover;
+    object-position: center 43%;
+    box-shadow: 0 .875rem 1.875rem -1.125rem rgb(16 36 81 / 32%);
+}
+
+.about-content {
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(17rem, 1fr);
+    gap: clamp(1.5rem, 5vw, 5rem);
+    align-items: start;
+    padding-block: clamp(1.75rem, 4vw, 3.25rem) clamp(2rem, 5vw, 4rem);
+}
+
+.about-story section + section {
+    margin-top: 1.375rem;
+    padding-top: 1.375rem;
+    border-top: 1px solid var(--about-line);
+}
+
+.about-story h2,
+.about-contact h2 {
+    font-weight: 800;
+    letter-spacing: -.035em;
+    line-height: 1.3;
+}
+
+.about-story h2 {
+    font-size: clamp(1.375rem, 2.55vw, 1.875rem);
+}
+
+.about-story p {
+    max-width: 65ch;
+    margin-top: .625rem;
+    color: var(--about-muted);
+    font-size: clamp(.9375rem, 1.2vw, 1.0625rem);
+    line-height: 1.7;
+    overflow-wrap: anywhere;
+}
+
+.about-contact {
+    padding: clamp(1.125rem, 2.35vw, 1.75rem);
+    border: 1px solid var(--about-line);
+    border-radius: 1rem;
+    background: #f7faff;
+    overflow-wrap: anywhere;
+}
+
+.about-contact h2 {
+    font-size: clamp(1.1875rem, 2.3vw, 1.5rem);
+}
+
+.about-contact address {
+    margin-top: .875rem;
+    color: var(--about-muted);
+    font-style: normal;
+}
+
+.about-contact dl {
+    display: grid;
+    gap: .625rem;
+}
+
+.about-contact dt {
+    color: var(--about-ink);
+    font-size: .8125rem;
+    font-weight: 800;
+}
+
+.about-contact dd {
+    margin-top: .1875rem;
+    font-size: .9375rem;
+    line-height: 1.55;
+}
+
+.about-contact address a {
+    display: inline-flex;
+    min-height: 1.75rem;
+    align-items: center;
+    color: var(--about-blue-dark);
+    text-decoration: underline;
+    text-underline-offset: .18em;
+}
+
+.about-contact-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .375rem 1rem;
+    margin-top: .75rem;
+    border-top: 1px solid var(--about-line);
+}
+
+.about-contact-links a {
+    display: inline-flex;
+    min-height: 2.75rem;
+    align-items: center;
+    gap: .375rem;
+    color: var(--about-blue-dark);
+    font-size: .875rem;
+    font-weight: 800;
+}
+
+.about-contact-links a:hover {
+    text-decoration: underline;
+    text-underline-offset: .18em;
+}
+
+.about-page a:focus-visible,
+.about-admin :is(a, button, input, textarea, [tabindex]):focus-visible {
+    outline: 2px solid #174fd3;
+    outline-offset: 3px;
+}
+
+@media (max-width: 800px) {
+    .about-wrap { width: calc(100% - 2rem); }
+
+    .about-hero-grid,
+    .about-content {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .about-hero-photo {
+        height: clamp(10.75rem, 41vw, 18.5rem);
+    }
+}

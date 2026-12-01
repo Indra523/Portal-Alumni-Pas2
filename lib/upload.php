@@ -15,13 +15,13 @@ class FileUploader {
     private array $errors = [];
     private ?string $filename = null;
 
-    public function __construct(string $type = 'doc', ?string $uploadDir = null) {
+    public function __construct(string $type = 'doc', ?string $uploadDir = null, bool $private = false) {
         $config = require __DIR__ . '/../config/config.php';
 
         $this->allowedTypes = $config['upload_allowed_types'][$type] ?? [];
         $this->allowedExtensions = $config['upload_extensions'][$type] ?? [];
         $this->maxSize = $config['upload_max_size'];
-        $this->private = in_array($type, ['cv', 'doc'], true);
+        $this->private = $private || in_array($type, ['cv', 'doc'], true);
 
         if ($uploadDir) {
             $this->uploadDir = rtrim($uploadDir, '/') . '/';
