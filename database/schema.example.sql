@@ -200,12 +200,15 @@ CREATE TABLE berita (
     kategori VARCHAR(24) NOT NULL DEFAULT 'berita',
     gambar VARCHAR(255) NULL,
     status ENUM('draft','published') NOT NULL DEFAULT 'draft',
+    is_demo TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    is_featured TINYINT UNSIGNED DEFAULT NULL,
     views INT NOT NULL DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
     INDEX idx_status (status),
-    INDEX idx_slug (slug)
+    INDEX idx_slug (slug),
+    UNIQUE KEY uq_berita_featured (is_featured)
 ) ENGINE=InnoDB;
 
 -- -----------------------------------------------------

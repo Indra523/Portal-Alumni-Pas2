@@ -107,6 +107,9 @@ $activeMainPath = match ($mainNavPath) {
     <link rel="stylesheet" href="<?= base_url('/assets/css/style.css') ?>">
     <link rel="stylesheet" href="<?= e(base_url('/assets/css/navigation.css?v=4')) ?>">
     <link rel="stylesheet" href="<?= e(base_url('/assets/css/footer.css?v=1')) ?>">
+    <?php if (in_array($mainNavPath, ['/berita', '/berita/detail'], true)): ?>
+        <link rel="stylesheet" href="<?= e(base_url('/assets/css/news.css?v=1')) ?>">
+    <?php endif; ?>
     <?php if ($mainNavPath === '/layanan-alumni'): ?>
         <link rel="stylesheet" href="<?= e(base_url('/assets/css/alumni-services.css?v=1')) ?>">
     <?php endif; ?>

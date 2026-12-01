@@ -31,7 +31,7 @@ $featuredSpotlights = spotlightPublishedList(3, featuredOnly: true);
 $hasCategories = newsHasCategory();
 $latestAgenda = $hasCategories ? $db->selectOne("
     SELECT judul, slug, excerpt, konten FROM berita
-    WHERE status = 'published' AND kategori = 'acara'
+    WHERE status = 'published' AND is_demo = 0 AND kategori = 'acara'
     ORDER BY created_at DESC, id DESC
     LIMIT 1
 ") : null;
@@ -40,7 +40,7 @@ $newsCategoryColumn = $hasCategories ? 'kategori' : 'NULL AS kategori';
 $recentNews = $db->select("
     SELECT id, judul, slug, excerpt, konten, gambar, created_at, $newsCategoryColumn
     FROM berita
-    WHERE status = 'published' $otherNewsFilter
+    WHERE status = 'published' AND is_demo = 0 $otherNewsFilter
     ORDER BY created_at DESC, id DESC
     LIMIT 3
 ");
