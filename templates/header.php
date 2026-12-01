@@ -99,14 +99,15 @@ $activeMainPath = match ($mainNavPath) {
     <!-- Alpine.js -->
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
 
-    <!-- Chart.js -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <?php if (!$isPortalHome): ?>
+        <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <?php endif; ?>
 
     <!-- Custom Styles -->
     <link rel="stylesheet" href="<?= base_url('/assets/css/style.css') ?>">
     <link rel="stylesheet" href="<?= e(base_url('/assets/css/navigation.css?v=3')) ?>">
     <?php if ($isPortalHome): ?>
-        <link rel="stylesheet" href="<?= e(base_url('/assets/css/homepage.css')) ?>">
+        <link rel="stylesheet" href="<?= e(base_url('/assets/css/homepage.css?v=2')) ?>">
         <link rel="stylesheet" href="<?= e(base_url('/assets/css/homepage-jobs.css')) ?>">
         <script defer src="<?= e(base_url('/assets/js/homepage-carousel.js')) ?>"></script>
         <script defer src="<?= e(base_url('/assets/js/homepage-jobs.js')) ?>"></script>

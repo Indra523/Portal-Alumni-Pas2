@@ -36,8 +36,9 @@ $latestAgenda = $hasCategories ? $db->selectOne("
     LIMIT 1
 ") : null;
 $otherNewsFilter = $hasCategories ? "AND (kategori IS NULL OR kategori <> 'acara')" : '';
+$newsCategoryColumn = $hasCategories ? 'kategori' : 'NULL AS kategori';
 $recentNews = $db->select("
-    SELECT judul, slug, konten, gambar, created_at
+    SELECT id, judul, slug, excerpt, konten, gambar, created_at, $newsCategoryColumn
     FROM berita
     WHERE status = 'published' $otherNewsFilter
     ORDER BY created_at DESC, id DESC
@@ -122,131 +123,6 @@ require_once __DIR__ . '/../../templates/header.php';
 
 <?php require __DIR__ . '/../../templates/homepage_jobs.php'; ?>
 
-<section class="py-12 sm:py-16 bg-slate-50 border-y border-slate-200" aria-labelledby="status-karier">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <h2 id="status-karier" class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">Status Karier pada Profil Alumni</h2>
-        <?php if ($profileStatusCount > 0): ?>
-            <p class="mt-2 text-sm text-slate-600">
-                Berdasarkan <?= number_format($profileStatusCount, 0, ',', '.') ?> profil dari akun alumni aktif yang mencantumkan status karier.
-            </p>
-            <div class="mt-6 grid gap-4 lg:grid-cols-2">
-                <ul class="rounded-2xl bg-white border border-slate-200 p-5 sm:p-6 space-y-5">
-                    <?php foreach ($careerStatuses as $status): ?>
-                        <?php $percentage = round(100 * $status['count'] / $profileStatusCount); ?>
-                        <li>
-                            <div class="flex flex-wrap justify-between gap-x-4 gap-y-1 text-sm">
-                                <span class="font-semibold text-slate-700"><?= e($status['label']) ?></span>
-                                <span class="font-extrabold text-slate-900"><?= number_format($status['count'], 0, ',', '.') ?> alumni (<?= $percentage ?>%)</span>
-                            </div>
-                            <div class="mt-2 h-2 rounded-full bg-slate-100 overflow-hidden" aria-hidden="true">
-                                <div class="h-full rounded-full" style="width: <?= $percentage ?>%; background-color: <?= e($status['color']) ?>"></div>
-                            </div>
-                        </li>
-                    <?php endforeach; ?>
-                </ul>
-                <div class="hidden lg:flex items-center justify-center rounded-2xl bg-white border border-slate-200 p-5" aria-hidden="true">
-                    <div class="relative w-52 h-52">
-                        <canvas id="careerDistributionChart"></canvas>
-                    </div>
-                </div>
-            </div>
-        <?php else: ?>
-            <p class="mt-4 text-sm text-slate-600">Belum ada profil alumni aktif yang mencantumkan status karier.</p>
-        <?php endif; ?>
-    </div>
-</section>
-
-<!-- Berita & Informasi Sekolah Section -->
-<?php if (!empty($recentNews)): ?>
-<section class="py-16 bg-white">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
-            <div>
-                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold bg-indigo-50 text-indigo-700 border border-indigo-200 mb-2">
-                    Kabar Terkini
-                </span>
-                <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">Berita Sekolah</h2>
-                <p class="text-xs sm:text-sm text-slate-500 mt-1">Informasi dan pengumuman dari sekolah.</p>
-            </div>
-            <a href="<?= base_url('/berita') ?>" class="inline-flex items-center gap-1.5 text-xs font-bold text-primary-600 hover:text-primary-700 transition-colors">
-                <span>Lihat Semua Berita</span>
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
-            </a>
-        </div>
-
-        <div class="grid md:grid-cols-3 gap-8">
-            <?php foreach ($recentNews as $news): ?>
-                <article class="group bg-white rounded-3xl overflow-hidden border border-slate-200/80 hover:shadow-xl hover:border-primary-300 transition-all duration-300 flex flex-col justify-between">
-                    <div>
-                        <!-- Thumbnail -->
-                        <div class="aspect-[16/10] bg-slate-100 relative overflow-hidden">
-                            <?php if (!empty($news['gambar'])): ?>
-                                <img src="<?= base_url('/uploads/berita/' . e($news['gambar'])) ?>" alt="<?= e($news['judul']) ?>" 
-                                     class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500">
-                            <?php else: ?>
-                                <div class="w-full h-full bg-gradient-to-tr from-slate-800 to-primary-900 flex items-center justify-center text-white/30">
-                                    <svg class="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z"/></svg>
-                                </div>
-                            <?php endif; ?>
-                            <span class="absolute bottom-3 left-3 px-2.5 py-1 rounded-full bg-slate-900/80 backdrop-blur-md text-[10px] font-bold text-white">
-                                <?= format_date($news['created_at'] ?? date('Y-m-d'), 'd M Y') ?>
-                            </span>
-                        </div>
-
-                        <!-- Content -->
-                        <div class="p-6">
-                            <h3 class="font-extrabold text-slate-900 text-base group-hover:text-primary-600 transition-colors line-clamp-2 leading-snug">
-                                <a href="<?= base_url('/berita/detail?slug=' . rawurlencode($news['slug'])) ?>">
-                                    <?= e($news['judul']) ?>
-                                </a>
-                            </h3>
-                            <p class="text-xs text-slate-500 mt-2 line-clamp-3 leading-relaxed">
-                                <?= e(truncate(strip_tags($news['konten'] ?? ''), 130)) ?>
-                            </p>
-                        </div>
-                    </div>
-
-                    <div class="px-6 pb-6 pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
-                        <span class="text-slate-400 font-medium">Oleh Humas SMK</span>
-                        <a href="<?= base_url('/berita/detail?slug=' . rawurlencode($news['slug'])) ?>" class="font-extrabold text-primary-600 hover:text-primary-700 flex items-center gap-1">
-                            <span>Baca Lengkap</span>
-                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
-                        </a>
-                    </div>
-                </article>
-            <?php endforeach; ?>
-        </div>
-    </div>
-</section>
-<?php endif; ?>
-
-<?php if ($profileStatusCount > 0): ?>
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-    const canvas = document.getElementById('careerDistributionChart');
-    if (!canvas || typeof Chart === 'undefined') return;
-
-    new Chart(canvas, {
-        type: 'doughnut',
-        data: {
-            labels: <?= json_encode(array_column($careerStatuses, 'label'), JSON_HEX_TAG) ?>,
-            datasets: [{
-                data: <?= json_encode(array_column($careerStatuses, 'count')) ?>,
-                backgroundColor: <?= json_encode(array_column($careerStatuses, 'color')) ?>,
-                borderColor: '#fff',
-                borderWidth: 3
-            }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            cutout: '66%',
-            animation: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? false : undefined,
-            plugins: { legend: { display: false }, tooltip: { enabled: false } }
-        }
-    });
-});
-</script>
-<?php endif; ?>
+<?php require __DIR__ . '/../../templates/homepage_updates.php'; ?>
 
 <?php require_once __DIR__ . '/../../templates/footer.php'; ?>
