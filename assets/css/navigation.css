@@ -54,15 +54,10 @@
 }
 
 .portal-brand-mark {
-    display: grid;
     flex: 0 0 auto;
     width: 2.75rem;
-    aspect-ratio: 1;
-    place-items: center;
-    border-radius: .875rem;
-    color: #fff;
-    background: linear-gradient(145deg, #2865f4, #194bc5);
-    box-shadow: 0 4px 10px rgb(23 79 211 / 17%);
+    height: 2.75rem;
+    object-fit: contain;
 }
 
 .portal-nav-brand strong,
@@ -243,7 +238,7 @@
     .portal-nav-container { width: calc(100% - 2rem); }
     .portal-nav-bar { gap: .5rem; }
     .portal-nav-brand > a { gap: .5rem; }
-    .portal-brand-mark { width: 2.375rem; }
+    .portal-brand-mark { width: 2.375rem; height: 2.375rem; }
     .portal-nav-brand strong { font-size: 1.0625rem; }
     .portal-nav-brand small { font-size: .75rem; }
     .portal-nav-auth { display: none; }

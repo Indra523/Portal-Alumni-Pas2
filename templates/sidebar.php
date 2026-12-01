@@ -57,11 +57,7 @@ $roleLabel = match($userRole) {
     <!-- Sidebar Desktop -->
     <aside class="portal-dashboard-sidebar w-64 bg-white border-r border-slate-200/80 hidden lg:flex flex-col flex-shrink-0 fixed overflow-y-auto z-30 shadow-soft">
         <div class="flex items-center gap-3 px-5 py-4 border-b border-slate-100">
-            <div class="portal-brand-mark">
-                <svg aria-hidden="true" width="23" height="23" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.25v13m0-13C9.5 4.53 5.94 4.53 3 6.25v13c2.94-1.72 6.5-1.72 9 0m0-13c2.5-1.72 6.06-1.72 9 0v13c-2.94-1.72-6.5-1.72-9 0"/>
-                </svg>
-            </div>
+            <img class="portal-brand-mark" src="<?= e(base_url('/assets/img/logo-smk-pasundan-2.png')) ?>" alt="" width="380" height="400">
             <div>
                 <p class="text-base font-extrabold text-slate-900 tracking-tight">Alumni Portal</p>
                 <p class="text-xs font-semibold text-slate-600"><?= e($roleLabel) ?></p>

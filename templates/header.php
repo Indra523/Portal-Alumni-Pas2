@@ -105,7 +105,8 @@ $activeMainPath = match ($mainNavPath) {
 
     <!-- Custom Styles -->
     <link rel="stylesheet" href="<?= base_url('/assets/css/style.css') ?>">
-    <link rel="stylesheet" href="<?= e(base_url('/assets/css/navigation.css?v=3')) ?>">
+    <link rel="stylesheet" href="<?= e(base_url('/assets/css/navigation.css?v=4')) ?>">
+    <link rel="stylesheet" href="<?= e(base_url('/assets/css/footer.css?v=1')) ?>">
     <?php if ($isPortalHome): ?>
         <link rel="stylesheet" href="<?= e(base_url('/assets/css/homepage.css?v=2')) ?>">
         <link rel="stylesheet" href="<?= e(base_url('/assets/css/homepage-jobs.css')) ?>">
@@ -113,7 +114,7 @@ $activeMainPath = match ($mainNavPath) {
         <script defer src="<?= e(base_url('/assets/js/homepage-jobs.js')) ?>"></script>
     <?php endif; ?>
 
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect fill='%231d4ed8' rx='20' width='100' height='100'/><text y='66' x='50' text-anchor='middle' font-size='52' fill='white' font-family='sans-serif' font-weight='800'>A</text></svg>">
+    <link rel="icon" type="image/png" href="<?= e(base_url('/assets/img/logo-smk-pasundan-2.png')) ?>">
 </head>
 <body class="bg-slate-50/80 font-sans text-slate-800 min-h-screen flex flex-col antialiased selection:bg-primary-500 selection:text-white">
 
@@ -126,11 +127,7 @@ $activeMainPath = match ($mainNavPath) {
             <!-- Logo & School Branding -->
             <div class="portal-nav-brand">
                 <a href="<?= e(base_url('/')) ?>">
-                    <div class="portal-brand-mark">
-                        <svg aria-hidden="true" width="24" height="24" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/>
-                        </svg>
-                    </div>
+                    <img class="portal-brand-mark" src="<?= e(base_url('/assets/img/logo-smk-pasundan-2.png')) ?>" alt="" width="380" height="400">
                     <span>
                         <strong><?= e($config['app_short']) ?></strong>
                         <small>SMK Pasundan 2 Bandung</small>

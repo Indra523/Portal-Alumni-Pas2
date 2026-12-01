@@ -95,7 +95,7 @@ return [
 
     // Admin Contact
     'admin_email' => 'admin@smkpasundan2.sch.id',
-    'school_address' => 'Jl. Pasundan No. 2, Bandung, Jawa Barat',
+    'school_address' => 'Jl. Pelita Karya I No.2, Maleber, Kec. Andir, Kota Bandung, Jawa Barat 40184',
     'school_phone' => '(022) 1234567',
 
     // Date/Time

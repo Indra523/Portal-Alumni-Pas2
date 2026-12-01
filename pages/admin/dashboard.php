@@ -432,12 +432,7 @@ $pageSubtitle = 'Ikhtisar statistik, verifikasi data alumni, dan aktivitas porta
             <!-- School Accreditation & System Info Card -->
             <div class="bg-gradient-to-br from-primary-950 to-slate-900 rounded-3xl p-6 text-white border border-primary-800 shadow-lg">
                 <div class="flex items-center gap-3 mb-3">
-                    <div class="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center text-primary-300 font-bold">
-                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 14l9-5-9-5-9 5 9 5z"/>
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 14l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14z"/>
-                        </svg>
-                    </div>
+                    <img class="w-10 h-10 shrink-0 object-contain" src="<?= e(base_url('/assets/img/logo-smk-pasundan-2.png')) ?>" alt="" width="380" height="400">
                     <div>
                         <h4 class="font-bold text-sm text-white">SMK Pasundan 2 Bandung</h4>
                         <span class="text-[10px] font-semibold uppercase text-emerald-400 tracking-wider">Status Akreditasi A</span>
