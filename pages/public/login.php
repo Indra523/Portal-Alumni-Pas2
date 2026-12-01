@@ -72,42 +72,55 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $csrfToken = generateCsrfToken();
-$pageTitle = 'Masuk ke Portal';
+$loginFlash = getFlash();
+$logoUrl = base_url('/assets/img/logo-smk-pasundan-2.png');
 ?>
-<?php require_once __DIR__ . '/../../templates/header.php'; ?>
+<!doctype html>
+<html lang="id">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Masuk | <?= e($config['app_name']) ?></title>
+    <link rel="icon" type="image/png" href="<?= e($logoUrl) ?>">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap">
+    <link rel="stylesheet" href="<?= e(base_url('/assets/css/login.css?v=1')) ?>">
+    <script defer src="<?= e(base_url('/assets/js/login.js?v=1')) ?>"></script>
+</head>
+<body>
+    <main class="login-shell">
+        <section class="login-card" aria-labelledby="login-title">
+            <header class="login-heading">
+                <a class="login-brand" href="<?= e(base_url('/')) ?>" aria-label="Beranda Portal Alumni">
+                    <img src="<?= e($logoUrl) ?>" alt="" width="380" height="400">
+                </a>
+                <h1 id="login-title">Masuk ke Portal Alumni</h1>
+                <p>SMK Pasundan 2 Bandung</p>
+            </header>
 
-<section class="relative min-h-[calc(100vh-140px)] flex items-center justify-center py-16 px-4 sm:px-6 lg:px-8 bg-slate-50 overflow-hidden">
-    <!-- Ambient Background Blobs -->
-    <div class="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[400px] bg-primary-100/60 rounded-full blur-3xl pointer-events-none -z-10"></div>
-    <div class="absolute bottom-10 right-10 w-80 h-80 bg-emerald-100/40 rounded-full blur-3xl pointer-events-none -z-10"></div>
+            <?php if ($returnJob || $returnService): ?>
+                <p class="login-destination">
+                    <?php if ($returnJob): ?>
+                        Masuk dengan akun alumni untuk kembali ke lowongan.
+                    <?php else: ?>
+                        Masuk dengan akun alumni untuk melanjutkan ke <?= e($returnService['loginLabel']) ?>.
+                    <?php endif; ?>
+                </p>
+            <?php endif; ?>
 
-    <div class="w-full max-w-md relative z-10" x-data="{ showPass: false }">
-        
-        <!-- Header / School Logo -->
-        <div class="text-center mb-8">
-            <img class="inline-block w-16 h-16 object-contain mb-4" src="<?= e(base_url('/assets/img/logo-smk-pasundan-2.png')) ?>" alt="Logo SMK Pasundan 2 Bandung" width="380" height="400">
-            <h1 class="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">Selamat Datang Kembali</h1>
-            <p class="text-sm text-slate-500 mt-1">
-                <?php if ($returnService && !$returnJob): ?>
-                    Masuk dengan akun alumni untuk melanjutkan ke <?= e($returnService['loginLabel']) ?>.
-                <?php else: ?>
-                    Masuk ke Portal Alumni &amp; Tracer Study SMK Pasundan 2
-                <?php endif; ?>
-            </p>
-        </div>
+            <?php if ($loginFlash): ?>
+                <?php $flashProblem = in_array($loginFlash['type'], ['error', 'warning'], true); ?>
+                <p class="login-notice<?= $flashProblem ? ' login-notice-problem' : '' ?>" role="alert">
+                    <?= e($loginFlash['message']) ?>
+                </p>
+            <?php endif; ?>
 
-        <!-- Main Card -->
-        <div class="bg-white rounded-3xl shadow-xl shadow-slate-200/60 border border-slate-200/90 p-8 sm:p-9 transition-all">
-            
-            <?php if (!empty($errors)): ?>
-                <div class="bg-rose-50 border border-rose-200/80 text-rose-700 rounded-2xl p-4 mb-6 shadow-xs animate-shake">
-                    <div class="flex items-center gap-2 mb-1.5">
-                        <svg class="w-5 h-5 flex-shrink-0 text-rose-600" fill="currentColor" viewBox="0 0 20 20">
-                            <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clip-rule="evenodd"/>
-                        </svg>
-                        <span class="font-bold text-sm">Gagal Masuk</span>
-                    </div>
-                    <ul class="list-disc list-inside text-xs space-y-1 text-rose-600 ml-1">
+            <?php if ($errors): ?>
+                <div class="login-notice login-notice-problem" tabindex="-1" role="group" data-login-errors
+                     aria-labelledby="login-error-title" aria-describedby="login-error-messages">
+                    <h2 id="login-error-title">Gagal masuk</h2>
+                    <ul id="login-error-messages">
                         <?php foreach ($errors as $error): ?>
                             <li><?= e($error) ?></li>
                         <?php endforeach; ?>
@@ -115,115 +128,28 @@ $pageTitle = 'Masuk ke Portal';
                 </div>
             <?php endif; ?>
 
-            <form method="POST" action="" class="space-y-5">
+            <form class="login-form" method="post">
                 <input type="hidden" name="csrf_token" value="<?= e($csrfToken) ?>">
 
-                <!-- Email Input -->
-                <div>
-                    <label for="email" class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">
-                        Alamat Email
-                    </label>
-                    <div class="relative">
-                        <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 12a4 4 0 10-8 0 4 4 0 008 0zm0 0v1.5a2.5 2.5 0 005 0V12a9 9 0 10-9 9m4.5-1.206a8.959 8.959 0 01-4.5 1.207"/>
-                            </svg>
-                        </div>
-                        <input type="email"
-                               id="email"
-                               name="email"
-                               value="<?= e($old['email'] ?? '') ?>"
-                               placeholder="nama@email.com"
-                               required
-                               autofocus
-                               class="w-full pl-11 pr-4 py-3 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600 focus:bg-white transition-all text-slate-900 placeholder:text-slate-400">
-                    </div>
+                <div class="login-field">
+                    <label for="email">Alamat email</label>
+                    <input type="email" id="email" name="email" value="<?= e($old['email'] ?? '') ?>"
+                           placeholder="nama@email.com" autocomplete="username" spellcheck="false" required>
                 </div>
 
-                <!-- Password Input -->
-                <div>
-                    <div class="flex items-center justify-between mb-2">
-                        <label for="password" class="block text-xs font-bold uppercase tracking-wider text-slate-700">
-                            Kata Sandi
-                        </label>
-                    </div>
-                    <div class="relative">
-                        <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
-                            </svg>
-                        </div>
-                        <input :type="showPass ? 'text' : 'password'"
-                               id="password"
-                               name="password"
-                               placeholder="••••••••"
-                               required
-                               class="w-full pl-11 pr-11 py-3 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600 focus:bg-white transition-all text-slate-900 placeholder:text-slate-400">
-                        <button type="button"
-                                @click="showPass = !showPass"
-                                class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-600 transition-colors focus:outline-none">
-                            <!-- Eye icon -->
-                            <svg x-show="!showPass" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
-                            </svg>
-                            <!-- Eye off icon -->
-                            <svg x-show="showPass" x-cloak class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"/>
-                            </svg>
+                <div class="login-field">
+                    <label for="password">Kata sandi</label>
+                    <div class="login-password">
+                        <input type="password" id="password" name="password" autocomplete="current-password" enterkeyhint="go" required>
+                        <button class="login-toggle" type="button" aria-controls="password" aria-label="Tampilkan kata sandi" hidden>
+                            Tampilkan
                         </button>
                     </div>
                 </div>
 
-                <!-- Remember Me -->
-                <div class="flex items-center justify-between pt-1">
-                    <label class="flex items-center gap-2.5 cursor-pointer select-none">
-                        <input type="checkbox" name="remember" class="w-4 h-4 text-primary-600 border-slate-300 rounded focus:ring-primary-500">
-                        <span class="text-xs text-slate-600 font-medium">Ingat saya di perangkat ini</span>
-                    </label>
-                    <span class="text-xs text-slate-400">Bantuan Hubungi Admin</span>
-                </div>
-
-                <!-- Submit Button -->
-                <button type="submit"
-                        class="w-full py-3.5 px-4 bg-primary-600 hover:bg-primary-700 active:scale-[0.99] text-white font-bold text-sm rounded-xl shadow-md shadow-primary-600/30 hover:shadow-lg hover:shadow-primary-600/40 transition-all duration-200 flex items-center justify-center gap-2">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1"/>
-                    </svg>
-                    <span>Masuk ke Akun</span>
-                </button>
+                <button class="login-submit" type="submit">Masuk</button>
             </form>
-
-            <!-- Divider -->
-            <div class="relative my-7">
-                <div class="absolute inset-0 flex items-center">
-                    <div class="w-full border-t border-slate-200"></div>
-                </div>
-                <div class="relative flex justify-center text-xs">
-                    <span class="px-3 bg-white text-slate-400 font-medium">Belum memiliki akun?</span>
-                </div>
-            </div>
-
-            <!-- Registration Options -->
-            <div class="grid grid-cols-2 gap-3 text-center">
-                <a href="<?= base_url('/register?role=alumni') ?>" 
-                   class="py-2.5 px-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-white hover:border-primary-300 hover:text-primary-700 text-xs font-semibold text-slate-700 transition-all">
-                    Daftar Alumni
-                </a>
-                <a href="<?= base_url('/register?role=perusahaan') ?>" 
-                   class="py-2.5 px-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-white hover:border-primary-300 hover:text-primary-700 text-xs font-semibold text-slate-700 transition-all">
-                    Daftar Mitra PT
-                </a>
-            </div>
-        </div>
-
-        <!-- Info Note Footer -->
-        <div class="mt-6 text-center text-xs text-slate-400">
-            <p>Sistem Informasi Terpadu Alumni & Tracer Study &copy; <?= date('Y') ?></p>
-            <p class="mt-0.5">SMK Pasundan 2 Bandung &bull; Terakreditasi A</p>
-        </div>
-
-    </div>
-</section>
-
-<?php require_once __DIR__ . '/../../templates/footer.php'; ?>
+        </section>
+    </main>
+</body>
+</html>
