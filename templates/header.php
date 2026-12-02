@@ -117,6 +117,9 @@ $activeMainPath = match ($mainNavPath) {
         <link rel="stylesheet" href="<?= e(base_url('/assets/css/admin-notifications.css?v=1')) ?>">
         <script defer src="<?= e(base_url('/assets/js/admin-notifications.js?v=1')) ?>"></script>
     <?php endif; ?>
+    <?php if (in_array($mainNavPath, ['/admin/alumni', '/admin/alumni/detail', '/admin/alumni/tambah'], true)): ?>
+        <link rel="stylesheet" href="<?= e(base_url('/assets/css/admin-alumni.css?v=1')) ?>">
+    <?php endif; ?>
     <?php if ($mainNavPath === '/admin/dashboard'): ?>
         <link rel="stylesheet" href="<?= e(base_url('/assets/css/admin-overview.css?v=1')) ?>">
     <?php endif; ?>

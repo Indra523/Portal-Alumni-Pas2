@@ -1,172 +1,123 @@
 <?php
-require_once __DIR__ . '/../../config/config.php';
-require_once __DIR__ . '/../../config/session.php';
-require_once __DIR__ . '/../../lib/functions.php';
-require_once __DIR__ . '/../../lib/auth.php';
 
 requireRole('admin');
+require_once __DIR__ . '/../../lib/admin_alumni.php';
 
 $db = db();
-$config = require __DIR__ . '/../../config/config.php';
-
+$returnFilters = adminAlumniFilters($_GET);
+$returnPage = filter_var($_GET['page'] ?? '', FILTER_VALIDATE_INT, ['options' => ['min_range' => 2]]);
+if ($returnPage) {
+    $returnFilters['page'] = $returnPage;
+}
+$returnUrl = adminAlumniUrl('/admin/alumni', $returnFilters);
+$actionUrl = adminAlumniUrl('/admin/alumni/tambah', $returnFilters);
+$jurusanOptions = $config['jurusans'] ?? [];
+$currentYear = (int) date('Y');
+$values = array_fill_keys(['nama_lengkap', 'email', 'tahun_lulus', 'jurusan'], '');
 $errors = [];
-$successMessage = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    csrfVerify();
-
-    $email = trim($_POST['email'] ?? '');
-    $password = trim($_POST['password'] ?? '');
-    $nama_lengkap = trim($_POST['nama_lengkap'] ?? '');
-    $tahun_lulus = trim($_POST['tahun_lulus'] ?? '');
-    $jurusan = trim($_POST['jurusan'] ?? '');
-
-    // Validation
-    if (empty($email) || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-        $errors[] = 'Email tidak valid.';
-    } else {
-        // Check if email already exists
-        $existing = $db->selectOne("SELECT id FROM users WHERE email = ?", [$email]);
-        if ($existing) {
-            $errors[] = 'Email sudah terdaftar.';
-        }
+    $token = $_POST['csrf_token'] ?? null;
+    if (!is_string($token) || isCSRFTokenExpired() || !validateCSRFToken($token)) {
+        http_response_code(403);
+        exit('Sesi formulir tidak valid. Muat ulang halaman dan coba lagi.');
+    }
+    foreach ($values as $field => $value) {
+        $values[$field] = is_string($_POST[$field] ?? null) ? trim($_POST[$field]) : '';
+    }
+    $password = $_POST['password'] ?? null;
+    if ($values['nama_lengkap'] === '' || mb_strlen($values['nama_lengkap']) > 255) {
+        $errors[] = 'Isi nama lengkap dengan maksimal 255 karakter.';
+    }
+    if (strlen($values['email']) > 254 || !filter_var($values['email'], FILTER_VALIDATE_EMAIL)) {
+        $errors[] = 'Masukkan alamat email yang valid.';
+    }
+    if (!is_string($password) || mb_strlen($password) < 8 || strlen($password) > 72 || str_contains($password, "\0")) {
+        $errors[] = 'Gunakan kata sandi minimal 8 karakter dan maksimal 72 byte.';
+    }
+    if (!preg_match('/\A[0-9]{4}\z/', $values['tahun_lulus']) || (int) $values['tahun_lulus'] < 1901 || (int) $values['tahun_lulus'] > $currentYear) {
+        $errors[] = 'Masukkan tahun lulus yang valid.';
+    }
+    if (!in_array($values['jurusan'], $jurusanOptions, true) || mb_strlen($values['jurusan']) > 100) {
+        $errors[] = 'Pilih jurusan yang tersedia.';
     }
 
-    if (empty($password) || strlen($password) < 6) {
-        $errors[] = 'Password minimal 6 karakter.';
-    }
-
-    if (empty($nama_lengkap)) {
-        $errors[] = 'Nama lengkap wajib diisi.';
-    }
-
-    if (empty($tahun_lulus)) {
-        $errors[] = 'Tahun lulus wajib diisi.';
-    }
-
-    if (empty($jurusan)) {
-        $errors[] = 'Jurusan wajib diisi.';
-    }
-
-    if (empty($errors)) {
-        // Hash password
-        $hashedPassword = password_hash($password, PASSWORD_BCRYPT, ['cost' => 12]);
-
-        // Insert into users
-        $userId = $db->insert(
-            "INSERT INTO users (email, password, role, status, created_at) VALUES (?, ?, 'alumni', 'active', NOW())",
-            [$email, $hashedPassword]
-        );
-
-        if ($userId) {
-            // Insert into alumni
-            $db->insert(
-                "INSERT INTO alumni (user_id, nama_lengkap, tahun_lulus, jurusan, is_public, created_at) VALUES (?, ?, ?, ?, 0, NOW())",
-                [$userId, $nama_lengkap, $tahun_lulus, $jurusan]
+    if (!$errors) {
+        $hash = password_hash($password, PASSWORD_BCRYPT, ['cost' => 12]);
+        $db->beginTransaction();
+        try {
+            $userId = $db->insert("INSERT INTO users (email, password, role, status) VALUES (?, ?, 'alumni', 'active')", [$values['email'], $hash]);
+            $alumniId = $db->insert(
+                'INSERT INTO alumni (user_id, nama_lengkap, tahun_lulus, jurusan, is_public) VALUES (?, ?, ?, ?, 0)',
+                [$userId, $values['nama_lengkap'], $values['tahun_lulus'], $values['jurusan']]
             );
-
-            logActivity(getUserId(), 'Tambah Alumni Manual', "Alumni: {$nama_lengkap} (User ID: {$userId})");
-            setFlash('success', 'Data alumni baru berhasil ditambahkan.');
-            redirect(base_url('pages/admin/alumni.php'));
-        } else {
-            $errors[] = 'Gagal menyimpan akun alumni.';
+            logActivity(getUserId(), 'Tambah Alumni Manual', "Alumni ID: $alumniId");
+            $db->commit();
+            setFlash('success', 'Akun alumni berhasil ditambahkan.');
+            header('Location: ' . adminAlumniUrl('/admin/alumni/detail', ['id' => $alumniId] + $returnFilters), true, 303);
+            exit;
+        } catch (PDOException $error) {
+            $db->rollback();
+            if ((int) ($error->errorInfo[1] ?? 0) === 1062) {
+                $errors[] = 'Alamat email sudah terdaftar.';
+            } else {
+                error_log('Manual alumni creation failed: ' . $error->getCode());
+                $errors[] = 'Data alumni belum tersimpan. Coba lagi.';
+            }
         }
     }
 }
 
-$csrfToken = generateCSRFToken();
-
-$pageTitle = 'Tambah Alumni Baru';
-$pageSubtitle = 'Daftarkan data alumni secara manual ke database.';
-$isDashboard = true;
-
-require_once __DIR__ . '/../../templates/header.php';
-require_once __DIR__ . '/../../templates/sidebar.php';
+$pageTitle = 'Tambah Alumni';
+$pageSubtitle = 'Buat akun alumni dari data sekolah.';
 ?>
+<?php require __DIR__ . '/../../templates/header.php'; ?>
+<?php require __DIR__ . '/../../templates/sidebar.php'; ?>
 
-<!-- Header back button -->
-<div class="flex items-center justify-between mb-6">
-    <h2 class="text-2xl font-bold text-gray-800">Tambah Alumni Baru</h2>
-    <a href="<?= base_url('pages/admin/alumni.php') ?>" class="px-4 py-2 border border-gray-300 rounded-lg text-sm font-semibold hover:bg-gray-50 transition flex items-center gap-2">
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/>
-        </svg>
-        Kembali
-    </a>
-</div>
-
-<!-- Form Card -->
-<div class="bg-white rounded-xl shadow-sm border border-gray-100 p-6 max-w-2xl">
-    <?php if (!empty($errors)): ?>
-        <div class="mb-4 p-4 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm font-semibold">
-            <ul class="list-disc list-inside space-y-1">
-                <?php foreach ($errors as $err): ?>
-                    <li><?= e($err) ?></li>
-                <?php endforeach; ?>
+<div class="admin-alumni">
+    <a class="alumni-admin-link alumni-admin-back" href="<?= e($returnUrl) ?>"><span aria-hidden="true">←</span> Kembali ke Daftar Alumni</a>
+    <section class="alumni-admin-list alumni-admin-profile-body" aria-labelledby="alumni-add-title">
+        <h2 id="alumni-add-title" class="text-lg font-extrabold">Data Akun Alumni</h2>
+        <?php if ($errors): ?>
+            <ul class="alumni-admin-error" role="alert">
+                <?php foreach ($errors as $error): ?><li><?= e($error) ?></li><?php endforeach; ?>
             </ul>
-        </div>
-    <?php endif; ?>
-
-    <form method="POST" class="space-y-6">
-        <input type="hidden" name="csrf_token" value="<?= e($csrfToken) ?>">
-
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <!-- Email -->
-            <div>
-                <label class="block text-sm font-semibold text-gray-700 mb-1">Email Akun <span class="text-danger">*</span></label>
-                <input type="email" name="email" value="<?= e($_POST['email'] ?? '') ?>" required placeholder="alumni@email.com" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm">
+        <?php endif; ?>
+        <form method="post" action="<?= e($actionUrl) ?>" class="alumni-admin-edit">
+            <?= csrfField() ?>
+            <div class="alumni-admin-fields">
+                <div>
+                    <label for="add-name">Nama lengkap</label>
+                    <input id="add-name" name="nama_lengkap" autocomplete="name" required maxlength="255" value="<?= e($values['nama_lengkap']) ?>">
+                </div>
+                <div>
+                    <label for="add-year">Tahun lulus</label>
+                    <input id="add-year" name="tahun_lulus" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required value="<?= e($values['tahun_lulus']) ?>">
+                </div>
+                <div>
+                    <label for="add-program">Jurusan</label>
+                    <select id="add-program" name="jurusan" required>
+                        <option value="">Pilih jurusan</option>
+                        <?php foreach ($jurusanOptions as $program): ?>
+                            <option value="<?= e($program) ?>"<?= $values['jurusan'] === $program ? ' selected' : '' ?>><?= e($program) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div>
+                    <label for="add-email">Alamat email</label>
+                    <input id="add-email" type="email" name="email" autocomplete="username" required maxlength="254" value="<?= e($values['email']) ?>">
+                </div>
+                <div>
+                    <label for="add-password">Kata sandi awal</label>
+                    <input id="add-password" type="password" name="password" autocomplete="new-password" minlength="8" maxlength="72" required aria-describedby="add-password-hint">
+                    <p id="add-password-hint" class="alumni-admin-muted">Minimal 8 karakter.</p>
+                </div>
             </div>
-
-            <!-- Password -->
-            <div>
-                <label class="block text-sm font-semibold text-gray-700 mb-1">Password <span class="text-danger">*</span></label>
-                <input type="password" name="password" required placeholder="Minimal 6 karakter" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm">
-            </div>
-
-            <!-- Nama Lengkap -->
-            <div class="md:col-span-2">
-                <label class="block text-sm font-semibold text-gray-700 mb-1">Nama Lengkap Alumni <span class="text-danger">*</span></label>
-                <input type="text" name="nama_lengkap" value="<?= e($_POST['nama_lengkap'] ?? '') ?>" required placeholder="Nama lengkap sesuai ijazah" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm">
-            </div>
-
-            <!-- Tahun Lulus -->
-            <div>
-                <label class="block text-sm font-semibold text-gray-700 mb-1">Tahun Lulus <span class="text-danger">*</span></label>
-                <select name="tahun_lulus" required class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm bg-white">
-                    <option value="">-- Pilih Tahun --</option>
-                    <?php for ($y = date('Y'); $y >= 2010; $y--): ?>
-                        <option value="<?= $y ?>" <?= (isset($_POST['tahun_lulus']) && $_POST['tahun_lulus'] == $y) ? 'selected' : '' ?>><?= $y ?></option>
-                    <?php endfor; ?>
-                </select>
-            </div>
-
-            <!-- Jurusan -->
-            <div>
-                <label class="block text-sm font-semibold text-gray-700 mb-1">Jurusan <span class="text-danger">*</span></label>
-                <select name="jurusan" required class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm bg-white">
-                    <option value="">-- Pilih Jurusan --</option>
-                    <?php foreach ($config['jurusans'] ?? [] as $jur): ?>
-                        <option value="<?= e($jur) ?>" <?= (isset($_POST['jurusan']) && $_POST['jurusan'] === $jur) ? 'selected' : '' ?>><?= e($jur) ?></option>
-                    <?php endforeach; ?>
-                </select>
-            </div>
-        </div>
-
-        <div class="border-t border-gray-150 pt-6 flex justify-end gap-3">
-            <a href="<?= base_url('pages/admin/alumni.php') ?>" class="px-5 py-2.5 border border-gray-300 rounded-lg text-sm font-semibold hover:bg-gray-50 transition">
-                Batal
-            </a>
-            <button type="submit" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-semibold transition flex items-center gap-1.5 shadow-sm">
-                <svg class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v3m0 0v3m0-3h3m-3 0H9m12 0a9 9 0 11-18 0 9 9 0 0118 0z"/>
-                </svg>
-                Tambah Alumni
-            </button>
-        </div>
-    </form>
+            <button class="alumni-admin-button is-primary" type="submit">Tambah Alumni</button>
+        </form>
+    </section>
 </div>
-
-<?php
-require_once __DIR__ . '/../../templates/footer_sidebar.php';
-require_once __DIR__ . '/../../templates/footer.php';
-?>
+<?php require __DIR__ . '/../../templates/footer_sidebar.php'; ?>
+</main>
+</body>
+</html>

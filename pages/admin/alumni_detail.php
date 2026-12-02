@@ -1,547 +1,297 @@
 <?php
-require_once __DIR__ . '/../../config/config.php';
-require_once __DIR__ . '/../../config/session.php';
-require_once __DIR__ . '/../../lib/functions.php';
-require_once __DIR__ . '/../../lib/auth.php';
 
 requireRole('admin');
+require_once __DIR__ . '/../../lib/admin_alumni.php';
 
 $db = db();
-$csrfToken = generateCSRFToken();
-
-$id = (int)($_GET['id'] ?? 0);
-if (!$id) {
-    setFlash('error', 'ID alumni tidak valid');
-    redirect(base_url('pages/admin/alumni.php'));
+$filters = adminAlumniFilters($_GET);
+$returnPage = filter_var($_GET['page'] ?? '', FILTER_VALIDATE_INT, ['options' => ['min_range' => 2]]);
+if ($returnPage) {
+    $filters['page'] = $returnPage;
 }
-
-// Get alumni data first
-$alumni = $db->selectOne("SELECT a.*, u.email, u.status as user_status, u.created_at as register_date
-    FROM alumni a
-    LEFT JOIN users u ON a.user_id = u.id
-    WHERE a.id = ?", [$id]);
+$returnUrl = adminAlumniUrl('/admin/alumni', $filters);
+$id = filter_var($_GET['id'] ?? '', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+$alumni = $id ? $db->selectOne(
+    "SELECT a.*, u.email, u.status AS user_status, u.created_at AS register_date
+     FROM alumni a JOIN users u ON u.id = a.user_id WHERE a.id = ? AND u.role = 'alumni'",
+    [$id]
+) : null;
 
 if (!$alumni) {
-    setFlash('error', 'Data alumni tidak ditemukan');
-    redirect(base_url('pages/admin/alumni.php'));
+    setFlash('warning', 'Data alumni tidak ditemukan.');
+    redirect($returnUrl);
 }
 
-// Handle POST actions
+$userId = (int) $alumni['user_id'];
+$detailUrl = adminAlumniUrl('/admin/alumni/detail', ['id' => $id] + $filters);
+$pending = $alumni['user_status'] === 'pending';
+$editErrors = [];
+$editValues = $alumni;
+$editFields = [
+    'nama_lengkap' => ['Nama lengkap', 255, 'text', true],
+    'email' => ['Alamat email', 254, 'email', true],
+    'nisn' => ['NISN', 20, 'text', false],
+    'nik' => ['NIK', 16, 'text', false],
+    'tahun_lulus' => ['Tahun lulus', 4, 'text', true],
+    'jurusan' => ['Jurusan', 100, 'text', true],
+    'no_hp' => ['Nomor HP', 20, 'tel', false],
+    'alamat' => ['Alamat', 2000, 'textarea', false],
+];
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    csrfVerify();
-
-    $action = $_POST['action'] ?? '';
-
-    if ($action === 'approve') {
-        $db->update("UPDATE users SET status = 'active' WHERE id = ?", [$alumni['user_id']]);
-        logActivity(getUserId(), 'Approve Alumni', "Alumni ID: {$id}");
-        setFlash('success', 'Alumni berhasil disetujui');
-        redirect(base_url('pages/admin/alumni_detail.php?id=' . $id));
+    $token = $_POST['csrf_token'] ?? null;
+    if (!is_string($token) || isCSRFTokenExpired() || !validateCSRFToken($token)) {
+        http_response_code(403);
+        exit('Sesi formulir tidak valid. Muat ulang halaman dan coba lagi.');
     }
 
-    if ($action === 'reject') {
-        $db->update("UPDATE users SET status = 'rejected' WHERE id = ?", [$alumni['user_id']]);
-        logActivity(getUserId(), 'Reject Alumni', "Alumni ID: {$id}");
-        setFlash('success', 'Alumni berhasil ditolak');
-        redirect(base_url('pages/admin/alumni_detail.php?id=' . $id));
+    $action = $_POST['action'] ?? '';
+    if (in_array($action, ['approve', 'reject'], true)) {
+        $approved = $action === 'approve';
+        $reason = is_string($_POST['reason'] ?? null) ? mb_substr(trim($_POST['reason']), 0, 500) : '';
+        $db->beginTransaction();
+        try {
+            $changed = $db->update(
+                "UPDATE users SET status = ? WHERE id = ? AND role = 'alumni' AND status = 'pending'",
+                [$approved ? 'active' : 'rejected', $userId]
+            );
+            if ($changed) {
+                $message = $approved
+                    ? 'Akun Anda sudah disetujui. Anda dapat masuk dan menggunakan layanan alumni.'
+                    : 'Pendaftaran Anda belum dapat disetujui. ' . ($reason !== '' ? $reason : 'Hubungi sekolah jika Anda perlu bantuan.');
+                createNotification(
+                    $userId, $approved ? 'Akun Alumni Disetujui' : 'Pendaftaran Alumni Ditolak',
+                    $message, $approved ? 'success' : 'danger', $approved ? base_url('/alumni/dashboard') : null
+                );
+                logActivity(getUserId(), $approved ? 'Approve Alumni' : 'Reject Alumni', "Alumni ID: $id");
+            }
+            $db->commit();
+            if ($changed) {
+                setFlash('success', $approved ? 'Akun alumni disetujui.' : 'Pendaftaran alumni ditolak.');
+            } else {
+                setFlash('warning', 'Pendaftaran alumni ini sudah diproses.');
+            }
+        } catch (Throwable $error) {
+            $db->rollback();
+            error_log('Alumni moderation failed: ' . $error->getCode());
+            setFlash('error', 'Keputusan belum tersimpan. Coba lagi.');
+            header('Location: ' . $detailUrl, true, 303);
+            exit;
+        }
+        header('Location: ' . $returnUrl, true, 303);
+        exit;
+    }
+
+    if ($action === 'delete' && ($_POST['confirmed'] ?? '') === '1') {
+        if ($db->delete("DELETE FROM users WHERE id = ? AND role = 'alumni'", [$userId])) {
+            logActivity(getUserId(), 'Hapus Alumni', "Alumni ID: $id");
+            setFlash('success', 'Akun dan data alumni dihapus.');
+        }
+        header('Location: ' . $returnUrl, true, 303);
+        exit;
     }
 
     if ($action === 'update') {
-        $nama = $_POST['nama'] ?? '';
-        $email = $_POST['email'] ?? '';
-        $nisn = $_POST['nisn'] ?? '';
-        $nik = $_POST['nik'] ?? '';
-        $tahun_lulus = $_POST['tahun_lulus'] ?? '';
-        $jurusan = $_POST['jurusan'] ?? '';
-        $no_hp = $_POST['no_hp'] ?? '';
-        $alamat = $_POST['alamat'] ?? '';
-
-        $db->update("UPDATE alumni SET nama_lengkap = ?, nisn = ?, nik = ?, tahun_lulus = ?, jurusan = ?, no_hp = ?, alamat = ?, updated_at = NOW() WHERE id = ?",
-            [$nama, $nisn, $nik, $tahun_lulus, $jurusan, $no_hp, $alamat, $id]);
-
-        // Update user email if changed
-        if ($alumni['user_id'] && $email) {
-            $db->update("UPDATE users SET email = ? WHERE id = ?", [$email, $alumni['user_id']]);
+        foreach ($editFields as $field => [$label, $max, $type, $required]) {
+            $value = $_POST[$field] ?? '';
+            $value = is_string($value) ? trim($value) : '';
+            $editValues[$field] = $value;
+            if ($required && $value === '') {
+                $editErrors[$field] = $label . ' wajib diisi.';
+            } elseif (mb_strlen($value) > $max) {
+                $editErrors[$field] = $label . ' maksimal ' . $max . ' karakter.';
+            }
         }
 
-        logActivity(getUserId(), 'Update Alumni Profile', "Alumni ID: {$id}");
-        setFlash('success', 'Data alumni berhasil diupdate');
-        redirect(base_url('pages/admin/alumni_detail.php?id=' . $id));
+        if (!$editErrors && !filter_var($editValues['email'], FILTER_VALIDATE_EMAIL)) {
+            $editErrors['email'] = 'Masukkan alamat email yang valid.';
+        }
+        if (!isset($editErrors['tahun_lulus']) && (!ctype_digit($editValues['tahun_lulus']) || (int) $editValues['tahun_lulus'] < 1901 || (int) $editValues['tahun_lulus'] > (int) date('Y'))) {
+            $editErrors['tahun_lulus'] = 'Masukkan tahun kelulusan yang valid.';
+        }
+
+        if (!$editErrors) {
+            $db->beginTransaction();
+            try {
+                $db->update(
+                    'UPDATE alumni SET nama_lengkap = ?, nisn = ?, nik = ?, tahun_lulus = ?, jurusan = ?, no_hp = ?, alamat = ? WHERE id = ?',
+                    [$editValues['nama_lengkap'], $editValues['nisn'] ?: null, $editValues['nik'] ?: null,
+                     $editValues['tahun_lulus'], $editValues['jurusan'], $editValues['no_hp'] ?: null, $editValues['alamat'] ?: null, $id]
+                );
+                $db->update("UPDATE users SET email = ? WHERE id = ? AND role = 'alumni'", [$editValues['email'], $userId]);
+                logActivity(getUserId(), 'Update Alumni Profile', "Alumni ID: $id");
+                $db->commit();
+                setFlash('success', 'Perubahan data alumni tersimpan.');
+                header('Location: ' . $detailUrl, true, 303);
+                exit;
+            } catch (PDOException $error) {
+                $db->rollback();
+                if ((int) ($error->errorInfo[1] ?? 0) === 1062) {
+                    $editErrors['email'] = 'Alamat email sudah digunakan.';
+                } else {
+                    error_log('Alumni update failed: ' . $error->getCode());
+                    $editErrors['general'] = 'Perubahan belum tersimpan. Coba lagi.';
+                }
+            }
+        }
     }
 }
 
-// Get tracer study response
-$tracerStudy = $db->selectOne("SELECT * FROM tracer_study_responses WHERE alumni_id = ? ORDER BY submitted_at DESC LIMIT 1", [$id]);
-
-// Get lamaran history
-$lamaran = $db->select("SELECT l.*, p.nama_perusahaan, p.logo as perusahaan_logo
-    FROM lamaran l
-    LEFT JOIN lowongan lo ON l.lowongan_id = lo.id
-    LEFT JOIN perusahaan p ON lo.perusahaan_id = p.id
-    WHERE l.alumni_id = ?
-    ORDER BY l.created_at DESC
-    LIMIT 10", [$id]);
-
-// Get activity log for this alumni
-$activities = $db->select("SELECT * FROM log_aktivitas WHERE user_id = ? ORDER BY created_at DESC LIMIT 20", [$alumni['user_id'] ?? 0]);
-
-$config = require __DIR__ . '/../../config/config.php';
-// Available jurusans
-$jurusans = $config['jurusans'] ?? ['Teknik Komputer dan Jaringan (TKJ)', 'Multimedia (MM)'];
-
-$pageTitle = 'Detail Alumni - ' . e($alumni['nama_lengkap'] ?? 'Unknown');
-$pageSubtitle = 'Detail profil dan riwayat aktivitas alumni.';
-$isDashboard = true;
-
-require_once __DIR__ . '/../../templates/header.php';
-require_once __DIR__ . '/../../templates/sidebar.php';
+$profileFields = [
+    'NISN' => $alumni['nisn'], 'NIK' => $alumni['nik'], 'Jurusan' => $alumni['jurusan'],
+    'Tahun lulus' => $alumni['tahun_lulus'], 'Email' => $alumni['email'],
+    'Nomor HP' => $alumni['no_hp'], 'Alamat' => $alumni['alamat'],
+    'Tanggal daftar' => $alumni['register_date'] ? format_date($alumni['register_date'], 'j F Y') : null,
+];
+$careerStatus = $alumni['status_utama'] ?? '';
+$careerFields = match ($careerStatus) {
+    'bekerja' => ['Perusahaan' => $alumni['nama_perusahaan'], 'Posisi' => $alumni['posisi']],
+    'kuliah' => ['Perguruan tinggi' => $alumni['nama_pt'], 'Program studi' => $alumni['jurusan_pt']],
+    'wirausaha' => ['Nama usaha' => $alumni['nama_usaha'], 'Bidang usaha' => $alumni['bidang_usaha']],
+    default => [],
+};
+$tracerStudy = $db->selectOne(
+    'SELECT f.tahun_ajaran, r.submitted_at FROM tracer_study_responses r JOIN tracer_study_forms f ON f.id = r.form_id
+     WHERE r.alumni_id = ? ORDER BY r.submitted_at DESC, r.id DESC LIMIT 1', [$id]
+);
+$applications = $db->select(
+    'SELECT l.status, l.created_at, lo.judul, p.nama_perusahaan FROM lamaran l JOIN lowongan lo ON lo.id = l.lowongan_id
+     LEFT JOIN perusahaan p ON p.id = lo.perusahaan_id WHERE l.alumni_id = ? ORDER BY l.created_at DESC, l.id DESC LIMIT 10', [$id]
+);
+$activities = $db->select('SELECT aktivitas, detail, created_at FROM log_aktivitas WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT 20', [$userId]);
+$avatar = adminAlumniAvatar($alumni['foto_profil']);
+$pageTitle = $pending ? 'Tinjau Pendaftaran' : 'Profil Alumni';
+$pageSubtitle = 'Identitas, kelulusan, dan aktivitas alumni.';
 ?>
+<?php require __DIR__ . '/../../templates/header.php'; ?>
+<?php require __DIR__ . '/../../templates/sidebar.php'; ?>
 
-<!-- Content Header -->
-<div class="flex items-center mb-6">
-    <a href="<?= base_url('pages/admin/alumni.php') ?>" class="mr-4 text-gray-500 hover:text-gray-700">
-        <i class="fas fa-arrow-left"></i>
-    </a>
-    <div>
-        <h1 class="text-2xl font-bold text-gray-800">Detail Alumni</h1>
-        <p class="text-sm text-gray-500 mt-1"><?= e($alumni['nama_lengkap'] ?? '') ?></p>
-    </div>
-</div>
-                        </div>
-                    </div>
-                    <div>
-                        <?= statusBadge($alumni['status']) ?>
-                    </div>
+<div class="admin-alumni alumni-admin-profile">
+    <a class="alumni-admin-link alumni-admin-back" href="<?= e($returnUrl) ?>"><span aria-hidden="true">←</span> Kembali ke Daftar Alumni</a>
+
+    <section class="alumni-admin-list alumni-admin-profile-main" aria-labelledby="alumni-profile-title">
+        <div class="alumni-admin-intro">
+            <div class="alumni-admin-profile-id">
+                <span class="alumni-admin-avatar" aria-hidden="true">
+                    <?php if ($avatar): ?><img src="<?= e($avatar) ?>" alt="" width="52" height="52">
+                    <?php else: ?><?= e(getInitials($alumni['nama_lengkap'])) ?><?php endif; ?>
+                </span>
+                <div>
+                    <h2 id="alumni-profile-title"><?= e($alumni['nama_lengkap']) ?></h2>
+                    <p><?= e($alumni['jurusan']) ?> · Lulus <?= e($alumni['tahun_lulus']) ?></p>
                 </div>
-            </header>
+            </div>
+            <span class="alumni-admin-badge" data-status="<?= e($alumni['user_status']) ?>"><?= e(ADMIN_ALUMNI_ACCOUNT_STATES[$alumni['user_status']] ?? 'Nonaktif') ?></span>
+        </div>
 
-            <!-- Content -->
-            <main class="p-8">
-                <!-- Flash Messages -->
-                <?php if ($flash = getFlash()): ?>
-                    <div class="mb-6 p-4 rounded-lg <?= $flash['type'] === 'success' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800' ?>">
-                        <?= e($flash['message']) ?>
+        <div class="alumni-admin-profile-body">
+            <h3>Identitas dan Kelulusan</h3>
+            <dl class="alumni-admin-fields">
+                <?php foreach ($profileFields as $label => $value): ?>
+                    <div><dt><?= e($label) ?></dt><dd><?= e((string) ($value ?: '—')) ?></dd></div>
+                <?php endforeach; ?>
+            </dl>
+
+            <?php if ($pending): ?>
+                <section class="alumni-admin-review" aria-labelledby="alumni-review-title">
+                    <h3 id="alumni-review-title">Verifikasi Akun</h3>
+                    <p>Cocokkan nama, NISN, jurusan, dan tahun lulus dengan data sekolah sebelum mengambil keputusan.</p>
+                    <div class="alumni-admin-actions">
+                        <form method="post" action="<?= e($detailUrl) ?>">
+                            <?= csrfField() ?>
+                            <button type="submit" name="action" value="approve" class="alumni-admin-button is-primary">Setujui Akun</button>
+                        </form>
+                        <details class="alumni-admin-choice">
+                            <summary class="alumni-admin-button is-danger">Tolak Pendaftaran</summary>
+                            <form method="post" action="<?= e($detailUrl) ?>">
+                                <?= csrfField() ?>
+                                <label for="rejection-reason">Alasan untuk alumni (opsional)</label>
+                                <textarea id="rejection-reason" name="reason" rows="3" maxlength="500"></textarea>
+                                <button type="submit" name="action" value="reject" class="alumni-admin-button is-danger">Konfirmasi Penolakan</button>
+                            </form>
+                        </details>
                     </div>
+                </section>
+            <?php endif; ?>
+
+            <details class="alumni-admin-detail-panel" <?= $editErrors ? 'open' : '' ?>>
+                <summary>Edit Data Alumni</summary>
+                <?php if ($editErrors): ?>
+                    <p class="alumni-admin-error" role="alert"><?= e($editErrors['general'] ?? 'Periksa kembali kolom yang ditandai.') ?></p>
                 <?php endif; ?>
-
-                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                    <!-- Profile Card -->
-                    <div class="lg:col-span-1">
-                        <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
-                            <!-- Profile Header -->
-                            <div class="bg-gradient-to-r from-indigo-600 to-purple-600 px-6 py-8 text-center">
-                                <div class="h-24 w-24 mx-auto bg-white rounded-full flex items-center justify-center mb-4">
-                                    <?php if (!empty($alumni['foto_profil'])): ?>
-                                        <img src="<?= base_url('uploads/profiles/' . $alumni['foto_profil']) ?>"
-                                             alt="<?= e($alumni['nama']) ?>" class="h-24 w-24 rounded-full object-cover">
-                                    <?php else: ?>
-                                        <span class="text-3xl font-bold text-indigo-600"><?= strtoupper(substr($alumni['nama'] ?? 'U', 0, 1)) ?></span>
-                                    <?php endif; ?>
-                                </div>
-                                <h3 class="text-xl font-bold text-white"><?= e($alumni['nama']) ?></h3>
-                                <p class="text-indigo-200 mt-1"><?= e($alumni['email'] ?? '') ?></p>
-                            </div>
-
-                            <!-- Profile Info -->
-                            <div class="p-6">
-                                <h4 class="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-4">Informasi Pribadi</h4>
-                                <div class="space-y-4">
-                                    <div class="flex items-start">
-                                        <div class="h-8 w-8 bg-gray-100 rounded-lg flex items-center justify-center mr-3 flex-shrink-0">
-                                            <i class="fas fa-id-card text-gray-500"></i>
-                                        </div>
-                                        <div>
-                                            <p class="text-xs text-gray-500">NISN</p>
-                                            <p class="text-sm font-medium text-gray-800"><?= e($alumni['nisn'] ?? '-') ?></p>
-                                        </div>
-                                    </div>
-                                    <div class="flex items-start">
-                                        <div class="h-8 w-8 bg-gray-100 rounded-lg flex items-center justify-center mr-3 flex-shrink-0">
-                                            <i class="fas fa-fingerprint text-gray-500"></i>
-                                        </div>
-                                        <div>
-                                            <p class="text-xs text-gray-500">NIK</p>
-                                            <p class="text-sm font-medium text-gray-800"><?= e($alumni['nik'] ?? '-') ?></p>
-                                        </div>
-                                    </div>
-                                    <div class="flex items-start">
-                                        <div class="h-8 w-8 bg-gray-100 rounded-lg flex items-center justify-center mr-3 flex-shrink-0">
-                                            <i class="fas fa-calendar text-gray-500"></i>
-                                        </div>
-                                        <div>
-                                            <p class="text-xs text-gray-500">Tahun Lulus</p>
-                                            <p class="text-sm font-medium text-gray-800"><?= e($alumni['tahun_lulus'] ?? '-') ?></p>
-                                        </div>
-                                    </div>
-                                    <div class="flex items-start">
-                                        <div class="h-8 w-8 bg-gray-100 rounded-lg flex items-center justify-center mr-3 flex-shrink-0">
-                                            <i class="fas fa-graduation-cap text-gray-500"></i>
-                                        </div>
-                                        <div>
-                                            <p class="text-xs text-gray-500">Jurusan</p>
-                                            <p class="text-sm font-medium text-gray-800"><?= e($alumni['jurusan'] ?? '-') ?></p>
-                                        </div>
-                                    </div>
-                                    <div class="flex items-start">
-                                        <div class="h-8 w-8 bg-gray-100 rounded-lg flex items-center justify-center mr-3 flex-shrink-0">
-                                            <i class="fas fa-phone text-gray-500"></i>
-                                        </div>
-                                        <div>
-                                            <p class="text-xs text-gray-500">No. HP</p>
-                                            <p class="text-sm font-medium text-gray-800"><?= e($alumni['no_hp'] ?? '-') ?></p>
-                                        </div>
-                                    </div>
-                                    <div class="flex items-start">
-                                        <div class="h-8 w-8 bg-gray-100 rounded-lg flex items-center justify-center mr-3 flex-shrink-0">
-                                            <i class="fas fa-map-marker-alt text-gray-500"></i>
-                                        </div>
-                                        <div>
-                                            <p class="text-xs text-gray-500">Alamat</p>
-                                            <p class="text-sm font-medium text-gray-800"><?= e($alumni['alamat'] ?? '-') ?></p>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <!-- Registration Date -->
-                                <div class="mt-6 pt-6 border-t border-gray-100">
-                                    <p class="text-xs text-gray-500">Tanggal Pendaftaran</p>
-                                    <p class="text-sm font-medium text-gray-800"><?= format_date($alumni['register_date'] ?? $alumni['created_at']) ?></p>
-                                </div>
-
-                                <!-- Rejection Reason -->
-                                <?php if ($alumni['status'] === 'rejected' && !empty($alumni['rejection_reason'])): ?>
-                                    <div class="mt-4 p-4 bg-red-50 rounded-lg">
-                                        <p class="text-xs text-red-500 font-medium mb-1">Alasan Penolakan:</p>
-                                        <p class="text-sm text-red-700"><?= e($alumni['rejection_reason']) ?></p>
-                                    </div>
-                                <?php endif; ?>
-                            </div>
-                        </div>
-
-                        <!-- Action Buttons -->
-                        <?php if ($alumni['status'] === 'pending'): ?>
-                            <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-6 mt-6">
-                                <h4 class="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-4">Aksi</h4>
-                                <div class="space-y-3">
-                                    <form method="POST">
-                                        <input type="hidden" name="csrf_token" value="<?= e($csrfToken) ?>">
-                                        <input type="hidden" name="action" value="approve">
-                                        <button type="submit" class="w-full px-4 py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 flex items-center justify-center">
-                                            <i class="fas fa-check mr-2"></i>Setujui Pendaftaran
-                                        </button>
-                                    </form>
-                                    <button onclick="openRejectModal()" class="w-full px-4 py-3 bg-red-600 text-white rounded-lg hover:bg-red-700 flex items-center justify-center">
-                                        <i class="fas fa-times mr-2"></i>Tolak Pendaftaran
-                                    </button>
-                                </div>
-                            </div>
-                        <?php endif; ?>
-
-                        <button onclick="openEditModal()" class="w-full mt-4 px-4 py-3 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 flex items-center justify-center">
-                            <i class="fas fa-edit mr-2"></i>Edit Data
-                        </button>
-                    </div>
-
-                    <!-- Right Column -->
-                    <div class="lg:col-span-2 space-y-6">
-                        <!-- Tracer Study Section -->
-                        <div class="bg-white rounded-xl shadow-sm border border-gray-100">
-                            <div class="p-6 border-b border-gray-100">
-                                <h3 class="text-lg font-semibold text-gray-800 flex items-center">
-                                    <i class="fas fa-chart-pie mr-2 text-indigo-600"></i>
-                                    Tracer Study
-                                </h3>
-                            </div>
-                            <div class="p-6">
-                                <?php if ($tracerStudy): ?>
-                                    <div class="grid grid-cols-2 gap-4">
-                                        <div class="p-4 bg-indigo-50 rounded-lg">
-                                            <p class="text-xs text-indigo-500 font-medium">Status Utama</p>
-                                            <p class="text-lg font-bold text-indigo-800 mt-1">
-                                                <?= ucfirst(str_replace('_', ' ', $tracerStudy['status_utama'] ?? 'belum_isi')) ?>
-                                            </p>
-                                        </div>
-                                        <div class="p-4 bg-purple-50 rounded-lg">
-                                            <p class="text-xs text-purple-500 font-medium">Tanggal Pengisian</p>
-                                            <p class="text-lg font-bold text-purple-800 mt-1">
-                                                <?= format_date($tracerStudy['created_at']) ?>
-                                            </p>
-                                        </div>
-                                    </div>
-
-                                    <?php if ($tracerStudy['status_utama'] === 'bekerja'): ?>
-                                        <div class="mt-4 p-4 bg-gray-50 rounded-lg">
-                                            <div class="grid grid-cols-2 gap-4">
-                                                <div>
-                                                    <p class="text-xs text-gray-500">Nama Perusahaan</p>
-                                                    <p class="text-sm font-medium text-gray-800"><?= e($tracerStudy['nama_perusahaan'] ?? '-') ?></p>
-                                                </div>
-                                                <div>
-                                                    <p class="text-xs text-gray-500">Posisi/Jabatan</p>
-                                                    <p class="text-sm font-medium text-gray-800"><?= e($tracerStudy['posisi'] ?? '-') ?></p>
-                                                </div>
-                                                <div>
-                                                    <p class="text-xs text-gray-500">Gaji</p>
-                                                    <p class="text-sm font-medium text-gray-800"><?= $tracerStudy['gaji'] ? 'Rp ' . number_format($tracerStudy['gaji']) : '-' ?></p>
-                                                </div>
-                                                <div>
-                                                    <p class="text-xs text-gray-500">Bidang Usaha</p>
-                                                    <p class="text-sm font-medium text-gray-800"><?= e($tracerStudy['bidang_usaha'] ?? '-') ?></p>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    <?php elseif ($tracerStudy['status_utama'] === 'kuliah'): ?>
-                                        <div class="mt-4 p-4 bg-gray-50 rounded-lg">
-                                            <div class="grid grid-cols-2 gap-4">
-                                                <div>
-                                                    <p class="text-xs text-gray-500">Nama Universitas</p>
-                                                    <p class="text-sm font-medium text-gray-800"><?= e($tracerStudy['nama_universitas'] ?? '-') ?></p>
-                                                </div>
-                                                <div>
-                                                    <p class="text-xs text-gray-500">Program Studi</p>
-                                                    <p class="text-sm font-medium text-gray-800"><?= e($tracerStudy['program_studi'] ?? '-') ?></p>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    <?php elseif ($tracerStudy['status_utama'] === 'wiraswasta'): ?>
-                                        <div class="mt-4 p-4 bg-gray-50 rounded-lg">
-                                            <div class="grid grid-cols-2 gap-4">
-                                                <div>
-                                                    <p class="text-xs text-gray-500">Nama Usaha</p>
-                                                    <p class="text-sm font-medium text-gray-800"><?= e($tracerStudy['nama_usaha'] ?? '-') ?></p>
-                                                </div>
-                                                <div>
-                                                    <p class="text-xs text-gray-500">Bidang Usaha</p>
-                                                    <p class="text-sm font-medium text-gray-800"><?= e($tracerStudy['bidang_usaha'] ?? '-') ?></p>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    <?php endif; ?>
+                <form class="alumni-admin-edit" method="post" action="<?= e($detailUrl) ?>">
+                    <?= csrfField() ?>
+                    <div class="alumni-admin-fields">
+                        <?php foreach ($editFields as $field => [$label, $max, $type, $required]): ?>
+                            <div>
+                                <label for="edit-<?= e($field) ?>"><?= e($label) ?></label>
+                                <?php if ($type === 'textarea'): ?>
+                                    <textarea id="edit-<?= e($field) ?>" name="<?= e($field) ?>" maxlength="<?= $max ?>"><?= e((string) $editValues[$field]) ?></textarea>
                                 <?php else: ?>
-                                    <div class="text-center py-8">
-                                        <i class="fas fa-chart-pie text-4xl text-gray-300 mb-3"></i>
-                                        <p class="text-gray-500">Belum mengisi tracer study</p>
-                                    </div>
+                                    <input id="edit-<?= e($field) ?>" name="<?= e($field) ?>" type="<?= e($type) ?>" maxlength="<?= $max ?>"
+                                           value="<?= e((string) $editValues[$field]) ?>" <?= $required ? 'required' : '' ?>
+                                           <?= $field === 'tahun_lulus' ? 'inputmode="numeric"' : '' ?>
+                                           <?= isset($editErrors[$field]) ? 'aria-invalid="true" aria-describedby="' . e('edit-' . $field . '-error') . '"' : '' ?>>
                                 <?php endif; ?>
+                                <?php if (isset($editErrors[$field])): ?><p class="alumni-admin-error" id="edit-<?= e($field) ?>-error"><?= e($editErrors[$field]) ?></p><?php endif; ?>
                             </div>
-                        </div>
-
-                        <!-- Lamaran History -->
-                        <div class="bg-white rounded-xl shadow-sm border border-gray-100">
-                            <div class="p-6 border-b border-gray-100">
-                                <h3 class="text-lg font-semibold text-gray-800 flex items-center">
-                                    <i class="fas fa-file-alt mr-2 text-indigo-600"></i>
-                                    Riwayat Lamaran
-                                </h3>
-                            </div>
-                            <div class="p-6">
-                                <?php if (empty($lamaran)): ?>
-                                    <div class="text-center py-8">
-                                        <i class="fas fa-inbox text-4xl text-gray-300 mb-3"></i>
-                                        <p class="text-gray-500">Belum ada lamaran</p>
-                                    </div>
-                                <?php else: ?>
-                                    <div class="space-y-4">
-                                        <?php foreach ($lamaran as $l): ?>
-                                            <div class="flex items-center justify-between p-4 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors">
-                                                <div class="flex items-center">
-                                                    <div class="h-12 w-12 bg-white rounded-lg flex items-center justify-center mr-4 shadow-sm">
-                                                        <?php if (!empty($l['perusahaan_logo'])): ?>
-                                                            <img src="<?= base_url('uploads/logos/' . $l['perusahaan_logo']) ?>"
-                                                                 alt="<?= e($l['nama_perusahaan']) ?>" class="h-10 w-10 object-contain">
-                                                        <?php else: ?>
-                                                            <i class="fas fa-building text-gray-400"></i>
-                                                        <?php endif; ?>
-                                                    </div>
-                                                    <div>
-                                                        <p class="font-medium text-gray-800"><?= e($l['nama_perusahaan'] ?? 'Perusahaan Dihapus') ?></p>
-                                                        <p class="text-sm text-gray-500"><?= e($l['posisi'] ?? '-') ?></p>
-                                                    </div>
-                                                </div>
-                                                <div class="text-right">
-                                                    <?= statusBadge($l['status']) ?>
-                                                    <p class="text-xs text-gray-500 mt-1"><?= format_date($l['created_at']) ?></p>
-                                                </div>
-                                            </div>
-                                        <?php endforeach; ?>
-                                    </div>
-                                <?php endif; ?>
-                            </div>
-                        </div>
-
-                        <!-- Activity Log -->
-                        <div class="bg-white rounded-xl shadow-sm border border-gray-100">
-                            <div class="p-6 border-b border-gray-100">
-                                <h3 class="text-lg font-semibold text-gray-800 flex items-center">
-                                    <i class="fas fa-history mr-2 text-indigo-600"></i>
-                                    Riwayat Aktivitas
-                                </h3>
-                            </div>
-                            <div class="p-6">
-                                <?php if (empty($activities)): ?>
-                                    <div class="text-center py-8">
-                                        <i class="fas fa-history text-4xl text-gray-300 mb-3"></i>
-                                        <p class="text-gray-500">Belum ada aktivitas</p>
-                                    </div>
-                                <?php else: ?>
-                                    <div class="space-y-3">
-                                        <?php foreach ($activities as $act): ?>
-                                            <div class="flex items-start space-x-3">
-                                                <div class="h-8 w-8 bg-gray-100 rounded-full flex items-center justify-center flex-shrink-0">
-                                                    <i class="fas fa-circle text-xs text-gray-400"></i>
-                                                </div>
-                                                <div>
-                                                    <p class="text-sm text-gray-800"><?= e($act['description'] ?? 'Aktivitas') ?></p>
-                                                    <p class="text-xs text-gray-500 mt-1"><?= time_ago($act['created_at']) ?></p>
-                                                </div>
-                                            </div>
-                                        <?php endforeach; ?>
-                                    </div>
-                                <?php endif; ?>
-                            </div>
-                        </div>
+                        <?php endforeach; ?>
                     </div>
-                </div>
-<?php
-require_once __DIR__ . '/../../templates/footer_sidebar.php';
-?>
-
-    <!-- Edit Modal -->
-    <div id="editModal" class="fixed inset-0 bg-black bg-opacity-50 hidden z-50 flex items-center justify-center">
-        <div class="bg-white rounded-xl shadow-xl max-w-2xl w-full mx-4 max-h-[90vh] overflow-y-auto">
-            <div class="p-6 border-b border-gray-200 sticky top-0 bg-white">
-                <h3 class="text-lg font-semibold text-gray-800">Edit Data Alumni</h3>
-            </div>
-            <form method="POST">
-                <div class="p-6 space-y-4">
-                    <input type="hidden" name="csrf_token" value="<?= e($csrfToken) ?>">
-                    <input type="hidden" name="action" value="update">
-
-                    <div class="grid grid-cols-2 gap-4">
-                        <div>
-                            <label class="block text-sm font-medium text-gray-700 mb-1">Nama Lengkap</label>
-                            <input type="text" name="nama" value="<?= e($alumni['nama_lengkap']) ?>"
-                                   class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" required>
-                        </div>
-                        <div>
-                            <label class="block text-sm font-medium text-gray-700 mb-1">Email</label>
-                            <input type="email" name="email" value="<?= e($alumni['email'] ?? '') ?>"
-                                   class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" required>
-                        </div>
-                    </div>
-
-                    <div class="grid grid-cols-2 gap-4">
-                        <div>
-                            <label class="block text-sm font-medium text-gray-700 mb-1">NISN</label>
-                            <input type="text" name="nisn" value="<?= e($alumni['nisn'] ?? '') ?>"
-                                   class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
-                        </div>
-                        <div>
-                            <label class="block text-sm font-medium text-gray-700 mb-1">NIK</label>
-                            <input type="text" name="nik" value="<?= e($alumni['nik'] ?? '') ?>"
-                                   class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
-                        </div>
-                    </div>
-
-                    <div class="grid grid-cols-2 gap-4">
-                        <div>
-                            <label class="block text-sm font-medium text-gray-700 mb-1">Tahun Lulus</label>
-                            <input type="text" name="tahun_lulus" value="<?= e($alumni['tahun_lulus'] ?? '') ?>"
-                                   class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
-                        </div>
-                        <div>
-                            <label class="block text-sm font-medium text-gray-700 mb-1">Jurusan</label>
-                            <select name="jurusan" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
-                                <option value="">Pilih Jurusan</option>
-                                <?php foreach ($jurusans as $jur): ?>
-                                    <option value="<?= e($jur) ?>" <?= ($alumni['jurusan'] ?? '') === $jur ? 'selected' : '' ?>><?= e($jur) ?></option>
-                                <?php endforeach; ?>
-                            </select>
-                        </div>
-                    </div>
-
-                    <div class="grid grid-cols-2 gap-4">
-                        <div>
-                            <label class="block text-sm font-medium text-gray-700 mb-1">No. HP</label>
-                            <input type="text" name="no_hp" value="<?= e($alumni['no_hp'] ?? '') ?>"
-                                   class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
-                        </div>
-                    </div>
-
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-1">Alamat</label>
-                        <textarea name="alamat" rows="2"
-                                  class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"><?= e($alumni['alamat'] ?? '') ?></textarea>
-                    </div>
-                </div>
-                <div class="p-6 border-t border-gray-200 flex justify-end space-x-3 sticky bottom-0 bg-white">
-                    <button type="button" onclick="closeEditModal()"
-                            class="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50">
-                        Batal
-                    </button>
-                    <button type="submit" class="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">
-                        Simpan Perubahan
-                    </button>
-                </div>
-            </form>
+                    <button type="submit" name="action" value="update" class="alumni-admin-button is-primary">Simpan Perubahan</button>
+                </form>
+            </details>
         </div>
+    </section>
+
+    <div class="alumni-admin-profile-secondary">
+        <section class="alumni-admin-list alumni-admin-profile-body" aria-labelledby="alumni-career-title">
+            <h3 id="alumni-career-title">Karier dan Tracer Study</h3>
+            <dl class="alumni-admin-fields">
+                <?php foreach (['Status karier' => ADMIN_ALUMNI_CAREER_STATES[$careerStatus] ?? 'Belum tercantum'] + $careerFields + [
+                    'Respons terakhir' => $tracerStudy ? 'Tahun ajaran ' . $tracerStudy['tahun_ajaran'] : 'Belum ada respons',
+                ] as $label => $value): ?>
+                    <div><dt><?= e($label) ?></dt><dd><?= e($value ?: '—') ?></dd></div>
+                <?php endforeach; ?>
+            </dl>
+        </section>
+
+        <section class="alumni-admin-list alumni-admin-profile-body" aria-labelledby="alumni-history-title">
+            <h3 id="alumni-history-title">Riwayat</h3>
+            <details class="alumni-admin-detail-panel">
+                <summary>Lamaran Kerja</summary>
+                <?php if (!$applications): ?><p class="alumni-admin-muted">Belum ada lamaran.</p><?php endif; ?>
+                <ul class="alumni-admin-history" role="list">
+                    <?php foreach ($applications as $application): ?>
+                        <li><strong><?= e($application['judul']) ?></strong> <?= statusBadge($application['status']) ?><p><?= e($application['nama_perusahaan'] ?? '') ?></p></li>
+                    <?php endforeach; ?>
+                </ul>
+            </details>
+            <details class="alumni-admin-detail-panel">
+                <summary>Aktivitas Akun</summary>
+                <?php if (!$activities): ?><p class="alumni-admin-muted">Belum ada aktivitas.</p><?php endif; ?>
+                <ul class="alumni-admin-history" role="list">
+                    <?php foreach ($activities as $activity): ?>
+                        <li><strong><?= e($activity['aktivitas']) ?></strong>
+                            <p><?= e($activity['detail'] ?? '') ?></p>
+                            <?php if ($activity['created_at']): ?><p><?= e(format_date($activity['created_at'], 'j F Y, H:i')) ?></p><?php endif; ?>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
+            </details>
+        </section>
     </div>
 
-    <!-- Reject Modal -->
-    <div id="rejectModal" class="fixed inset-0 bg-black bg-opacity-50 hidden z-50 flex items-center justify-center">
-        <div class="bg-white rounded-xl shadow-xl max-w-md w-full mx-4">
-            <div class="p-6 border-b border-gray-200">
-                <h3 class="text-lg font-semibold text-gray-800">Tolak Pendaftaran</h3>
-            </div>
-            <form method="POST">
-                <div class="p-6">
-                    <input type="hidden" name="csrf_token" value="<?= e($csrfToken) ?>">
-                    <input type="hidden" name="action" value="reject">
-                    <p class="text-gray-600 mb-4">Apakah Anda yakin ingin menolak pendaftaran alumni ini?</p>
-                    <label class="block text-sm font-medium text-gray-700 mb-1">Alasan Penolakan</label>
-                    <textarea name="reason" rows="3"
-                              class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-red-500"
-                              placeholder="Masukkan alasan penolakan..."></textarea>
-                </div>
-                <div class="p-6 border-t border-gray-200 flex justify-end space-x-3">
-                    <button type="button" onclick="closeRejectModal()"
-                            class="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50">
-                        Batal
-                    </button>
-                    <button type="submit" class="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700">
-                        Tolak
-                    </button>
-                </div>
-            </form>
-        </div>
-    </div>
+    <details class="alumni-admin-removal alumni-admin-detail-panel">
+        <summary>Hapus Akun Alumni</summary>
+        <form method="post" action="<?= e($detailUrl) ?>">
+            <?= csrfField() ?>
+            <label><input type="checkbox" name="confirmed" value="1" required> Saya memahami bahwa akun dan data terkait akan dihapus permanen.</label>
+            <button type="submit" name="action" value="delete" class="alumni-admin-button is-danger">Hapus Permanen</button>
+        </form>
+    </details>
+</div>
 
-    <script>
-        function openEditModal() {
-            document.getElementById('editModal').classList.remove('hidden');
-        }
-
-        function closeEditModal() {
-            document.getElementById('editModal').classList.add('hidden');
-        }
-
-        function openRejectModal() {
-            document.getElementById('rejectModal').classList.remove('hidden');
-        }
-
-        function closeRejectModal() {
-            document.getElementById('rejectModal').classList.add('hidden');
-        }
-
-        document.querySelectorAll('[id$="Modal"]').forEach(modal => {
-            modal.addEventListener('click', function(e) {
-                if (e.target === this) {
-                    this.classList.add('hidden');
-                }
-            });
-        });
-    </script>
-
-<?php
-require_once __DIR__ . '/../../templates/footer.php';
-?>
+<?php require __DIR__ . '/../../templates/footer_sidebar.php'; ?>
+</main>
+</body>
+</html>
