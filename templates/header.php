@@ -113,6 +113,9 @@ $activeMainPath = match ($mainNavPath) {
     <?php if (in_array($mainNavPath, ['/tentang', '/admin/tentang'], true)): ?>
         <link rel="stylesheet" href="<?= e(base_url('/assets/css/portal-about.css?v=1')) ?>">
     <?php endif; ?>
+    <?php if ($mainNavPath === '/admin/dashboard'): ?>
+        <link rel="stylesheet" href="<?= e(base_url('/assets/css/admin-overview.css?v=1')) ?>">
+    <?php endif; ?>
     <?php if ($mainNavPath === '/layanan-alumni'): ?>
         <link rel="stylesheet" href="<?= e(base_url('/assets/css/alumni-services.css?v=1')) ?>">
     <?php endif; ?>

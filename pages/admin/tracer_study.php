@@ -1,393 +1,203 @@
 <?php
-require_once __DIR__ . '/../../config/config.php';
-require_once __DIR__ . '/../../config/session.php';
-require_once __DIR__ . '/../../lib/functions.php';
-require_once __DIR__ . '/../../lib/auth.php';
 
 requireRole('admin');
 
 $db = db();
+$tracerPath = '/admin/tracer-study';
 
-// Handle POST actions
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrfVerify();
-
     $action = $_POST['action'] ?? '';
+    $formId = filter_var($_POST['id'] ?? '', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
 
-    if ($action === 'activate') {
-        $id = (int)($_POST['id'] ?? 0);
-        $db->update("UPDATE tracer_study_forms SET is_active = 0");
-        $db->update("UPDATE tracer_study_forms SET is_active = 1 WHERE id = ?", [$id]);
-        logActivity(getUserId(), 'activate_form', "Activated tracer study form ID: $id");
-        setFlash('success', 'Form tracer study berhasil diaktifkan');
-        header('Location: tracer_study.php');
-        exit;
-    }
-
-    if ($action === 'deactivate') {
-        $id = (int)($_POST['id'] ?? 0);
-        $db->update("UPDATE tracer_study_forms SET is_active = 0 WHERE id = ?", [$id]);
-        logActivity(getUserId(), 'deactivate_form', "Deactivated tracer study form ID: $id");
-        setFlash('success', 'Form tracer study berhasil dinonaktifkan');
-        header('Location: tracer_study.php');
-        exit;
-    }
-
-    if ($action === 'create_form') {
-        $tahun = (int)($_POST['tahun'] ?? date('Y'));
-        $is_active = isset($_POST['is_active']) ? 1 : 0;
-
-        if ($is_active) {
-            $db->update("UPDATE tracer_study_forms SET is_active = 0");
+    if ($action === 'deactivate' && $formId) {
+        if ($db->update("UPDATE tracer_study_forms SET status = 'closed' WHERE id = ? AND status = 'active'", [$formId])) {
+            logActivity(getUserId(), 'deactivate_form', "Form tracer study ID: $formId");
+            setFlash('success', 'Periode Tracer Study ditutup.');
         }
+    } elseif ($action === 'activate' || $action === 'create_form') {
+        $year = filter_var($_POST['tahun'] ?? '', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1901, 'max_range' => 2154]]);
+        if ($action === 'create_form' && !$year) {
+            setFlash('error', 'Masukkan tahun awal periode yang valid.');
+        } elseif ($action === 'activate' && (!$formId || !$db->selectOne('SELECT id FROM tracer_study_forms WHERE id = ?', [$formId]))) {
+            setFlash('error', 'Periode Tracer Study tidak ditemukan.');
+        } else {
+            $db->beginTransaction();
+            try {
+                if ($action === 'create_form') {
+                    $period = $year . '/' . ($year + 1);
+                    $formId = $db->insert(
+                        "INSERT INTO tracer_study_forms (tahun_ajaran, judul, status) VALUES (?, ?, 'draft')",
+                        [$period, "Tracer Study $period"]
+                    );
+                }
 
-        $db->insert("INSERT INTO tracer_study_forms (tahun, is_active, created_at) VALUES (?, ?, NOW())", [$tahun, $is_active]);
-        logActivity(getUserId(), 'create_form', "Created tracer study form for year: $tahun");
-        setFlash('success', 'Form tracer study berhasil dibuat');
-        header('Location: tracer_study.php');
-        exit;
+                $activate = $action === 'activate' || isset($_POST['is_active']);
+                if ($activate) {
+                    $db->update("UPDATE tracer_study_forms SET status = 'closed' WHERE status = 'active' AND id <> ?", [$formId]);
+                    $db->update("UPDATE tracer_study_forms SET status = 'active' WHERE id = ?", [$formId]);
+                }
+                $db->commit();
+            } catch (Throwable $error) {
+                $db->rollback();
+                throw $error;
+            }
+
+            if ($formId) {
+                logActivity(getUserId(), $action === 'activate' ? 'activate_form' : 'create_form', "Form tracer study ID: $formId");
+                setFlash('success', $action === 'create_form' ? 'Periode Tracer Study dibuat.' : 'Periode Tracer Study diaktifkan.');
+            }
+        }
     }
+    header('Location: ' . base_url($tracerPath . ($formId ? '?form=' . (int) $formId : '')), true, 303);
+    exit;
 }
 
-// Get year filter
-$tahunFilter = $_GET['tahun'] ?? date('Y');
+$forms = $db->select("SELECT id, tahun_ajaran, status FROM tracer_study_forms ORDER BY id DESC");
+$activeForm = null;
+$selectedForm = null;
+$selectedId = filter_var($_GET['form'] ?? '', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+foreach ($forms as $form) {
+    if ($form['status'] === 'active') {
+        $activeForm ??= $form;
+    }
+    if ($selectedId === (int) $form['id']) {
+        $selectedForm = $form;
+    }
+}
+$selectedForm ??= $activeForm ?? ($forms[0] ?? null);
 
-// Get active form
-$activeForm = $db->selectOne("SELECT * FROM tracer_study_forms WHERE is_active = 1");
-
-// Get all forms
-$forms = $db->select("SELECT * FROM tracer_study_forms ORDER BY tahun DESC");
-
-// Stats by status
-$statsByStatus = $db->select("SELECT a.status_utama, COUNT(*) as total FROM tracer_study_responses r JOIN alumni a ON r.alumni_id = a.id WHERE YEAR(r.submitted_at) = ? GROUP BY a.status_utama", [$tahunFilter]);
-
-// Total responses
-$totalResponses = $db->count("SELECT COUNT(*) FROM tracer_study_responses WHERE YEAR(submitted_at) = ?", [$tahunFilter]);
-
-// Get responses list with pagination
-$page = max(1, (int)($_GET['page'] ?? 1));
-$perPage = 20;
-$offset = ($page - 1) * $perPage;
-
-$responses = $db->select("SELECT tsr.*, a.nama_lengkap as alumni_nama, a.jurusan, a.tahun_lulus
-    FROM tracer_study_responses tsr
-    LEFT JOIN alumni a ON tsr.alumni_id = a.id
-    WHERE YEAR(tsr.submitted_at) = ?
-    ORDER BY tsr.submitted_at DESC
-    LIMIT $perPage OFFSET $offset", [$tahunFilter]);
-
-$totalResponsesPage = $db->count("SELECT COUNT(*) FROM tracer_study_responses WHERE YEAR(submitted_at) = ?", [$tahunFilter]);
-$totalPages = ceil($totalResponsesPage / $perPage);
-
-// Get available years
-$availableYears = $db->select("SELECT DISTINCT YEAR(submitted_at) as tahun FROM tracer_study_responses ORDER BY tahun DESC");
-
-// Calculate statistics
-$totalAlumni = $db->count("SELECT COUNT(*) FROM alumni a JOIN users u ON a.user_id = u.id WHERE u.status = 'active'");
-$responseRate = $totalAlumni > 0 ? round(($totalResponses / $totalAlumni) * 100, 1) : 0;
-
-// Status colors for chart
-$statusColors = [
-    'bekerja' => '#10b981',
-    'kuliah' => '#3b82f6',
-    'wirausaha' => '#8b5cf6',
-    'mencari_kerja' => '#f59e0b',
-    'lainnya' => '#6b7280'
+$responseStatuses = [
+    'bekerja' => 'Bekerja',
+    'kuliah' => 'Melanjutkan studi',
+    'wirausaha' => 'Berwirausaha',
+    'mencari_kerja' => 'Mencari kerja',
+    'lainnya' => 'Lainnya',
 ];
 
+$responses = [];
+$totalResponses = 0;
+$statsByStatus = [];
+if ($selectedForm) {
+    $responseParams = [$selectedForm['id']];
+    $statusSql = "JSON_UNQUOTE(JSON_EXTRACT(response_data, '$.status_utama'))";
+    $statsByStatus = $db->select("SELECT $statusSql AS outcome, COUNT(*) AS total
+        FROM tracer_study_responses WHERE form_id = ? GROUP BY outcome", $responseParams);
+    $totalResponses = array_sum(array_column($statsByStatus, 'total'));
+    $pagination = paginate($totalResponses, 20, base_url($tracerPath . '?form=' . (int) $selectedForm['id']));
+    $responses = $db->select("
+        SELECT r.response_data, r.submitted_at, a.nama_lengkap, a.jurusan, a.tahun_lulus
+        FROM tracer_study_responses r
+        JOIN alumni a ON a.id = r.alumni_id
+        WHERE r.form_id = ?
+        ORDER BY r.submitted_at DESC, r.id DESC
+        LIMIT {$pagination->per_page} OFFSET {$pagination->offset}", $responseParams);
+}
+
 $pageTitle = 'Tracer Study';
-$pageSubtitle = 'Kelola dan lihat hasil tracer study alumni';
-$isDashboard = true;
-
-require_once __DIR__ . '/../../templates/header.php';
-require_once __DIR__ . '/../../templates/sidebar.php';
+$pageSubtitle = 'Kelola formulir dan tinjau respons per tahun ajaran.';
 ?>
+<?php require __DIR__ . '/../../templates/header.php'; ?>
+<?php require __DIR__ . '/../../templates/sidebar.php'; ?>
 
-<div class="p-6">
-    <!-- Header -->
-    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
-        <div>
-            <h1 class="text-2xl font-bold text-gray-800"><?= e($pageTitle) ?></h1>
-            <p class="text-gray-500"><?= e($pageSubtitle) ?></p>
-        </div>
-        <div class="flex items-center gap-4">
-            <select onchange="window.location.href='?tahun='+this.value" class="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500">
-                <?php foreach ($availableYears as $y): ?>
-                    <option value="<?= $y['tahun'] ?>" <?= $y['tahun'] == $tahunFilter ? 'selected' : '' ?>><?= $y['tahun'] ?></option>
-                <?php endforeach; ?>
-                <?php if (empty($availableYears)): ?>
-                    <option value="<?= date('Y') ?>"><?= date('Y') ?></option>
-                <?php endif; ?>
-            </select>
-        </div>
-    </div>
-
-    <!-- Stats Overview -->
-    <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-6">
-        <div class="bg-white rounded-xl shadow-sm p-6">
-            <div class="flex items-center justify-between">
-                <div>
-                    <p class="text-sm font-medium text-gray-500">Total Respons</p>
-                    <p class="text-2xl font-bold text-gray-800 mt-1"><?= number_format($totalResponses) ?></p>
-                </div>
-                <div class="h-12 w-12 bg-indigo-100 rounded-xl flex items-center justify-center">
-                    <svg class="w-6 h-6 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path>
-                    </svg>
-                </div>
-            </div>
-        </div>
-        <div class="bg-white rounded-xl shadow-sm p-6">
-            <div class="flex items-center justify-between">
-                <div>
-                    <p class="text-sm font-medium text-gray-500">Total Alumni</p>
-                    <p class="text-2xl font-bold text-gray-800 mt-1"><?= number_format($totalAlumni) ?></p>
-                </div>
-                <div class="h-12 w-12 bg-blue-100 rounded-xl flex items-center justify-center">
-                    <svg class="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path>
-                    </svg>
-                </div>
-            </div>
-        </div>
-        <div class="bg-white rounded-xl shadow-sm p-6">
-            <div class="flex items-center justify-between">
-                <div>
-                    <p class="text-sm font-medium text-gray-500">Response Rate</p>
-                    <p class="text-2xl font-bold text-gray-800 mt-1"><?= $responseRate ?>%</p>
-                </div>
-                <div class="h-12 w-12 bg-green-100 rounded-xl flex items-center justify-center">
-                    <svg class="w-6 h-6 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-                    </svg>
-                </div>
-            </div>
-        </div>
-        <div class="bg-white rounded-xl shadow-sm p-6">
-            <div class="flex items-center justify-between">
-                <div>
-                    <p class="text-sm font-medium text-gray-500">Tahun</p>
-                    <p class="text-2xl font-bold text-gray-800 mt-1"><?= $tahunFilter ?></p>
-                </div>
-                <div class="h-12 w-12 bg-purple-100 rounded-xl flex items-center justify-center">
-                    <svg class="w-6 h-6 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
-                    </svg>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Charts -->
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-        <!-- Pie Chart -->
-        <div class="bg-white rounded-xl shadow-sm p-6">
-            <h3 class="text-lg font-semibold text-gray-800 mb-4">Distribusi Status</h3>
-            <div class="h-64 flex items-center justify-center">
-                <canvas id="statusChart"></canvas>
-            </div>
-            <div class="mt-4 grid grid-cols-2 gap-2">
-                <?php foreach ($statsByStatus as $stat): ?>
-                    <div class="flex items-center justify-between p-2 bg-gray-50 rounded-lg">
-                        <div class="flex items-center">
-                            <div class="h-3 w-3 rounded-full mr-2" style="background-color: <?= $statusColors[$stat['status_utama']] ?? '#6b7280' ?>"></div>
-                            <span class="text-sm text-gray-600"><?= ucfirst(str_replace('_', ' ', $stat['status_utama'])) ?></span>
-                        </div>
-                        <span class="text-sm font-medium text-gray-800"><?= $stat['total'] ?></span>
-                    </div>
-                <?php endforeach; ?>
-            </div>
-        </div>
-
-        <!-- Active Form Info -->
-        <div class="bg-white rounded-xl shadow-sm p-6">
-            <h3 class="text-lg font-semibold text-gray-800 mb-4">Form Aktif</h3>
-            <?php if ($activeForm): ?>
-                <div class="p-4 bg-green-50 rounded-lg mb-4">
-                    <div class="flex items-center justify-between">
-                        <div>
-                            <p class="font-semibold text-green-800">Tracer Study <?= $activeForm['tahun'] ?></p>
-                            <p class="text-sm text-green-600">Status: <?= $activeForm['is_active'] ? 'Aktif' : 'Tidak Aktif' ?></p>
-                        </div>
-                        <form method="POST">
-                            <input type="hidden" name="csrf_token" value="<?= csrfGenerate() ?>">
-                            <input type="hidden" name="action" value="deactivate">
-                            <input type="hidden" name="id" value="<?= $activeForm['id'] ?>">
-                            <button type="submit" class="px-4 py-2 bg-red-100 text-red-700 rounded-lg hover:bg-red-200">Nonaktifkan</button>
-                        </form>
-                    </div>
-                </div>
-            <?php else: ?>
-                <div class="p-4 bg-gray-50 rounded-lg mb-4 text-center text-gray-500">
-                    Tidak ada form aktif
-                </div>
-            <?php endif; ?>
-
-            <!-- Create Form -->
-            <form method="POST" class="border-t border-gray-200 pt-4">
-                <input type="hidden" name="csrf_token" value="<?= csrfGenerate() ?>">
-                <input type="hidden" name="action" value="create_form">
-                <h4 class="text-sm font-medium text-gray-700 mb-3">Buat Form Baru</h4>
-                <div class="flex gap-3">
-                    <input type="number" name="tahun" value="<?= date('Y') ?>" min="2020" max="2030" class="flex-1 px-3 py-2 border border-gray-300 rounded-lg">
-                    <label class="flex items-center">
-                        <input type="checkbox" name="is_active" class="rounded border-gray-300 text-blue-600 mr-2">
-                        <span class="text-sm text-gray-600">Aktifkan langsung</span>
-                    </label>
-                    <button type="submit" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">Buat</button>
-                </div>
+<div class="space-y-6">
+    <section class="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6" aria-labelledby="tracer-periods">
+        <h2 id="tracer-periods" class="text-lg font-extrabold text-slate-900">Periode Tracer Study</h2>
+        <p class="mt-1 text-sm text-slate-600"><?= $activeForm ? 'Periode aktif ' . e($activeForm['tahun_ajaran']) : 'Belum ada periode aktif.' ?></p>
+        <?php if ($forms): ?>
+            <form class="mt-4 flex flex-wrap items-center gap-2" method="get" action="<?= e(base_url($tracerPath)) ?>">
+                <label for="form" class="text-sm font-semibold">Tahun ajaran</label>
+                <select id="form" name="form" class="rounded-lg border border-slate-400 px-3 py-2">
+                    <?php foreach ($forms as $form): ?>
+                        <option value="<?= (int) $form['id'] ?>" <?= $form['id'] === $selectedForm['id'] ? 'selected' : '' ?>>
+                            <?= e($form['tahun_ajaran']) ?><?= $form['status'] === 'active' ? ' (Aktif)' : '' ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+                <button class="rounded-lg bg-blue-700 px-4 py-2 text-sm font-bold text-white" type="submit">Tampilkan</button>
             </form>
-        </div>
-    </div>
 
-    <!-- Responses List -->
-    <div class="bg-white rounded-xl shadow-sm">
-        <div class="p-6 border-b border-gray-200 flex items-center justify-between">
-            <h3 class="text-lg font-semibold text-gray-800">Daftar Respons</h3>
-            <a href="tracer_study_export.php?tahun=<?= $tahunFilter ?>" class="px-4 py-2 bg-green-600 text-white text-sm rounded-lg hover:bg-green-700 inline-flex items-center gap-2">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
-                </svg>
-                Export CSV
-            </a>
-        </div>
-        <div class="overflow-x-auto">
-            <table class="w-full">
-                <thead class="bg-gray-50">
-                    <tr>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Alumni</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Jurusan</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Status</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Tanggal</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Aksi</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-gray-200">
-                    <?php if (empty($responses)): ?>
-                        <tr>
-                            <td colspan="5" class="px-6 py-12 text-center text-gray-500">
-                                <svg class="mx-auto h-12 w-12 text-gray-300 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path>
-                                </svg>
-                                Belum ada respons tracer study
-                            </td>
-                        </tr>
-                    <?php else: ?>
-                        <?php foreach ($responses as $resp): ?>
-                            <tr class="hover:bg-gray-50">
-                                <td class="px-6 py-4">
-                                    <p class="font-medium text-gray-800"><?= e($resp['alumni_nama'] ?? '-') ?></p>
-                                    <p class="text-xs text-gray-500"><?= e($resp['tahun_lulus'] ?? '') ?></p>
-                                </td>
-                                <td class="px-6 py-4 text-gray-600"><?= e($resp['jurusan'] ?? '-') ?></td>
-                                <td class="px-6 py-4">
-                                    <?= statusBadge($resp['status_utama'] ?? 'belum_isi') ?>
-                                </td>
-                                <td class="px-6 py-4 text-gray-600"><?= format_date($resp['created_at']) ?></td>
-                                <td class="px-6 py-4">
-                                    <button onclick="viewResponse(<?= htmlspecialchars(json_encode($resp)) ?>)" class="p-2 text-blue-600 hover:bg-blue-100 rounded-lg">
-                                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>
-                                        </svg>
-                                    </button>
-                                </td>
-                            </tr>
-                        <?php endforeach; ?>
-                    <?php endif; ?>
-                </tbody>
-            </table>
-        </div>
-
-        <?php if ($totalPages > 1): ?>
-        <div class="px-6 py-4 border-t border-gray-200">
-            <?= paginate($page, $totalPages, 'tracer_study.php?tahun=' . $tahunFilter . '&page=') ?>
-        </div>
+            <form class="mt-3" method="post" action="<?= e(base_url($tracerPath)) ?>">
+                <?= csrfField() ?>
+                <input type="hidden" name="id" value="<?= (int) $selectedForm['id'] ?>">
+                <input type="hidden" name="action" value="<?= $selectedForm['status'] === 'active' ? 'deactivate' : 'activate' ?>">
+                <button class="rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold text-blue-700" type="submit">
+                    <?= $selectedForm['status'] === 'active' ? 'Tutup periode ini' : 'Aktifkan periode ini' ?>
+                </button>
+            </form>
         <?php endif; ?>
-    </div>
 
-<!-- Response Detail Modal -->
-<div id="responseModal" class="fixed inset-0 bg-black bg-opacity-50 hidden z-50 flex items-center justify-center">
-    <div class="bg-white rounded-xl shadow-xl max-w-2xl w-full mx-4 max-h-[90vh] overflow-y-auto">
-        <div class="p-6 border-b border-gray-200 flex items-center justify-between sticky top-0 bg-white">
-            <h3 class="text-lg font-semibold text-gray-800">Detail Respons Tracer Study</h3>
-            <button onclick="closeResponseModal()" class="text-gray-400 hover:text-gray-600">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
-                </svg>
-            </button>
-        </div>
-        <div class="p-6">
-            <div id="responseContent"></div>
-        </div>
-    </div>
+        <details class="mt-4 border-t border-slate-200 pt-4">
+            <summary class="cursor-pointer text-sm font-bold text-blue-700">Buat periode baru</summary>
+            <form class="mt-3 flex flex-wrap items-center gap-3" method="post" action="<?= e(base_url($tracerPath)) ?>">
+                <?= csrfField() ?>
+                <input type="hidden" name="action" value="create_form">
+                <label class="text-sm font-semibold" for="tracer-year">Tahun awal</label>
+                <input type="number" name="tahun" id="tracer-year" value="<?= date('Y') ?>" min="1901" max="2154" required
+                       class="w-28 rounded-lg border border-slate-400 px-3 py-2">
+                <label class="text-sm"><input type="checkbox" name="is_active"> Aktifkan langsung</label>
+                <button class="rounded-lg bg-blue-700 px-4 py-2 text-sm font-bold text-white" type="submit">Buat Periode</button>
+            </form>
+        </details>
+    </section>
+
+    <?php if ($selectedForm): ?>
+        <section class="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6" aria-labelledby="tracer-responses">
+            <div>
+                <h2 id="tracer-responses" class="text-lg font-extrabold">Respons Tahun Ajaran <?= e($selectedForm['tahun_ajaran']) ?></h2>
+                <p class="mt-1 text-sm text-slate-600"><?= number_format($totalResponses, 0, ',', '.') ?> respons masuk</p>
+            </div>
+
+            <?php if ($responses): ?>
+                <dl class="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+                    <?php foreach ($statsByStatus as $item): ?>
+                        <div class="flex gap-2">
+                            <dt class="text-slate-600"><?= e($responseStatuses[$item['outcome']] ?? 'Belum tercantum') ?></dt>
+                            <dd class="font-bold"><?= (int) $item['total'] ?></dd>
+                        </div>
+                    <?php endforeach; ?>
+                </dl>
+                <ul class="divide-y divide-slate-200" role="list">
+                    <?php foreach ($responses as $response): ?>
+                        <?php
+                        $answers = json_decode($response['response_data'], true) ?: [];
+                        $outcome = $answers['status_utama'] ?? '';
+                        $outcomeLabel = is_string($outcome) ? ($responseStatuses[$outcome] ?? null) : null;
+                        ?>
+                        <li class="py-3">
+                            <details>
+                                <summary class="cursor-pointer">
+                                    <strong><?= e($response['nama_lengkap']) ?></strong>
+                                    <span class="block pl-4 text-sm text-slate-600">
+                                        <?= e($outcomeLabel ?? 'Status belum tercantum') ?>
+                                        <?php if ($response['submitted_at']): ?> · <?= e(format_date($response['submitted_at'], 'j M Y')) ?><?php endif; ?>
+                                    </span>
+                                </summary>
+                                <dl class="mt-3 grid gap-2 pl-4 text-sm sm:grid-cols-2">
+                                    <?php foreach ([
+                                        'Jurusan' => $response['jurusan'], 'Tahun lulus' => $response['tahun_lulus'],
+                                        'Perusahaan' => $answers['nama_perusahaan'] ?? '', 'Posisi' => $answers['posisi'] ?? '',
+                                        'Perguruan tinggi' => $answers['nama_pt'] ?? '', 'Program studi' => $answers['jurusan_pt'] ?? '',
+                                        'Usaha' => $answers['nama_usaha'] ?? '',
+                                    ] as $label => $value): ?>
+                                        <?php if (is_scalar($value) && (string) $value !== ''): ?>
+                                            <div><dt class="text-slate-600"><?= e($label) ?></dt><dd class="break-words font-semibold"><?= e((string) $value) ?></dd></div>
+                                        <?php endif; ?>
+                                    <?php endforeach; ?>
+                                </dl>
+                            </details>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
+                <?= $pagination->render() ?>
+            <?php else: ?>
+                <p class="text-sm text-slate-600">Belum ada respons untuk periode ini.</p>
+            <?php endif; ?>
+        </section>
+    <?php endif; ?>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-<script>
-const statusData = <?= json_encode($statsByStatus) ?>;
-const statusColors = <?= json_encode(array_values($statusColors)) ?>;
-const statusLabels = statusData.map(s => s.status_utama.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase()));
-const statusValues = statusData.map(s => s.total);
-
-new Chart(document.getElementById('statusChart'), {
-    type: 'pie',
-    data: {
-        labels: statusLabels,
-        datasets: [{
-            data: statusValues,
-            backgroundColor: statusColors,
-            borderWidth: 0
-        }]
-    },
-    options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: {
-            legend: { display: false }
-        }
-    }
-});
-
-function viewResponse(data) {
-    let content = '<div class="space-y-4">';
-    content += '<div class="grid grid-cols-2 gap-4">';
-    content += '<div><p class="text-xs text-gray-500">Nama Alumni</p><p class="font-medium text-gray-800">' + (data.alumni_nama || '-') + '</p></div>';
-    content += '<div><p class="text-xs text-gray-500">Jurusan</p><p class="font-medium text-gray-800">' + (data.jurusan || '-') + '</p></div>';
-    content += '<div><p class="text-xs text-gray-500">Tahun Lulus</p><p class="font-medium text-gray-800">' + (data.tahun_lulus || '-') + '</p></div>';
-    content += '<div><p class="text-xs text-gray-500">Tanggal Pengisian</p><p class="font-medium text-gray-800">' + new Date(data.submitted_at).toLocaleDateString('id-ID') + '</p></div>';
-    content += '</div>';
-
-    content += '<div class="mt-4 p-4 bg-indigo-50 rounded-lg">';
-    content += '<p class="text-xs text-indigo-500 font-medium">Status Utama</p>';
-    content += '<p class="text-lg font-bold text-indigo-800">' + (data.status_utama || 'belum isi').replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase()) + '</p>';
-    content += '</div>';
-
-    if (data.status_utama === 'bekerja') {
-        content += '<div class="mt-4 p-4 bg-gray-50 rounded-lg grid grid-cols-2 gap-4">';
-        content += '<div><p class="text-xs text-gray-500">Nama Perusahaan</p><p class="text-sm font-medium text-gray-800">' + (data.nama_perusahaan || '-') + '</p></div>';
-        content += '<div><p class="text-xs text-gray-500">Posisi</p><p class="text-sm font-medium text-gray-800">' + (data.posisi || '-') + '</p></div>';
-        content += '</div>';
-    } else if (data.status_utama === 'kuliah') {
-        content += '<div class="mt-4 p-4 bg-gray-50 rounded-lg grid grid-cols-2 gap-4">';
-        content += '<div><p class="text-xs text-gray-500">Nama Universitas</p><p class="text-sm font-medium text-gray-800">' + (data.nama_universitas || '-') + '</p></div>';
-        content += '<div><p class="text-xs text-gray-500">Program Studi</p><p class="text-sm font-medium text-gray-800">' + (data.program_studi || '-') + '</p></div>';
-        content += '</div>';
-    }
-
-    content += '</div>';
-    document.getElementById('responseContent').innerHTML = content;
-    document.getElementById('responseModal').classList.remove('hidden');
-}
-
-function closeResponseModal() {
-    document.getElementById('responseModal').classList.add('hidden');
-}
-
-document.getElementById('responseModal').addEventListener('click', function(e) {
-    if (e.target === this) closeResponseModal();
-});
-</script>
-
-<?php require_once __DIR__ . '/../../templates/footer_sidebar.php'; ?>
-<?php require_once __DIR__ . '/../../templates/footer.php'; ?>
+<?php require __DIR__ . '/../../templates/footer_sidebar.php'; ?>
+</main>
+</body>
+</html>

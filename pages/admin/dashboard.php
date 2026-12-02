@@ -1,460 +1,198 @@
 <?php
-/**
- * =====================================================
- * DASHBOARD ADMINISTRATOR
- * Portal Alumni SMK Pasundan 2 Bandung
- * Modern Tailwind CSS & Responsive Layout
- * =====================================================
- */
 
-require_once __DIR__ . '/../../config/config.php';
-require_once __DIR__ . '/../../config/database.php';
-require_once __DIR__ . '/../../config/session.php';
-require_once __DIR__ . '/../../config/csrf.php';
-require_once __DIR__ . '/../../lib/functions.php';
-require_once __DIR__ . '/../../lib/auth.php';
-
-// Check admin access
-if (!isLoggedIn() || !isAdmin()) {
-    setFlash('warning', 'Akses hanya untuk administrator sekolah.');
-    redirect('/login');
-}
+requireRole('admin');
 
 $db = db();
-$adminName = getUserName() ?? 'Administrator';
-
-// Statistics
-$totalAlumni = $db->count("SELECT COUNT(*) FROM alumni a JOIN users u ON a.user_id = u.id WHERE u.status = 'active'");
-$totalPendingAlumni = $db->count("SELECT COUNT(*) FROM alumni a JOIN users u ON a.user_id = u.id WHERE u.status = 'pending'");
-$totalPerusahaanPending = $db->count("SELECT COUNT(*) FROM perusahaan WHERE status = 'pending'");
-$totalLowonganAktif = $db->count("SELECT COUNT(*) FROM lowongan WHERE status = 'active' AND (deadline IS NULL OR deadline >= CURDATE())");
-$totalTracerStudy = $db->count("SELECT COUNT(*) FROM tracer_study_responses");
-$totalPendingDokumen = $db->count("SELECT COUNT(*) FROM pengajuan_dokumen WHERE status = 'menunggu'");
-
-// Recent pending alumni (waiting for approval)
-$recentPending = $db->select("
-    SELECT a.*, u.email, u.created_at as tgl_daftar
-    FROM alumni a
-    JOIN users u ON a.user_id = u.id
-    WHERE u.status = 'pending'
-    ORDER BY u.created_at DESC
-    LIMIT 6
-");
-
-// Recent pending companies
-$recentPerusahaanPending = $db->select("
-    SELECT p.*, u.email as user_email
-    FROM perusahaan p
-    JOIN users u ON p.user_id = u.id
-    WHERE p.status = 'pending'
-    ORDER BY p.created_at DESC
-    LIMIT 4
-");
-
-// Recent activity log
-$recentActivity = $db->select("
-    SELECT l.*,
-           CASE
-               WHEN u.role = 'alumni' THEN a.nama_lengkap
-               WHEN u.role = 'perusahaan' THEN p.nama_perusahaan
+$dashboardPath = '/admin/dashboard';
+$auditMode = ($_GET['riwayat'] ?? '') === '1';
+$activityNames = [
+    'Approve Alumni' => 'Akun alumni disetujui',
+    'Reject Alumni' => 'Pendaftaran alumni ditolak',
+    'approve_perusahaan' => 'Mitra BKK disetujui',
+    'reject_perusahaan' => 'Pendaftaran mitra BKK ditolak',
+    'Approve Dokumen' => 'Pengajuan dokumen disetujui',
+    'Reject Dokumen' => 'Pengajuan dokumen ditolak',
+    'Complete Dokumen' => 'Pengajuan dokumen selesai',
+    'activate_lowongan' => 'Lowongan dibuka',
+    'close_lowongan' => 'Lowongan ditutup',
+    'Tambah Lowongan Admin' => 'Lowongan ditambahkan',
+    'activate_form' => 'Periode Tracer Study diaktifkan',
+    'deactivate_form' => 'Periode Tracer Study ditutup',
+    'create_form' => 'Periode Tracer Study dibuat',
+    'Membuat berita' => 'Berita ditambahkan',
+    'Mengedit berita' => 'Berita diperbarui',
+    'Terbitkan halaman Tentang' => 'Halaman Tentang diterbitkan',
+];
+$activityColumns = "
+    SELECT l.aktivitas, l.detail, l.created_at,
+           CASE u.role
+               WHEN 'alumni' THEN a.nama_lengkap
+               WHEN 'perusahaan' THEN p.nama_perusahaan
                ELSE u.email
-           END as user_nama,
-           u.role as user_role
+           END AS actor
     FROM log_aktivitas l
-    LEFT JOIN users u ON l.user_id = u.id
+    LEFT JOIN users u ON u.id = l.user_id
     LEFT JOIN alumni a ON a.user_id = u.id
     LEFT JOIN perusahaan p ON p.user_id = u.id
-    ORDER BY l.created_at DESC
-    LIMIT 8
-");
+";
 
-$pageTitle = 'Dashboard Administrator';
-$pageSubtitle = 'Ikhtisar statistik, verifikasi data alumni, dan aktivitas portal';
+if ($auditMode) {
+    $auditPage = paginate($db->count('SELECT COUNT(*) FROM log_aktivitas'), 20, base_url($dashboardPath . '?riwayat=1'));
+    $activity = $db->select($activityColumns . " ORDER BY l.created_at DESC, l.id DESC LIMIT {$auditPage->per_page} OFFSET {$auditPage->offset}");
+} else {
+    $alumniCounts = $db->selectOne("
+        SELECT COUNT(CASE WHEN u.status = 'active' THEN 1 END) AS active_count,
+               COUNT(CASE WHEN u.status = 'pending' THEN 1 END) AS pending_count
+        FROM alumni a JOIN users u ON u.id = a.user_id
+    ");
+    $partnerCounts = $db->selectOne("
+        SELECT COUNT(CASE WHEN u.status = 'active' THEN 1 END) AS active_count,
+               COUNT(CASE WHEN u.status = 'pending' THEN 1 END) AS pending_count
+        FROM perusahaan p JOIN users u ON u.id = p.user_id
+    ");
+    $pendingDocuments = $db->count("SELECT COUNT(*) FROM pengajuan_dokumen WHERE status = 'menunggu'");
+    $openJobs = $db->count("SELECT COUNT(*) FROM lowongan
+        WHERE status = 'active' AND (deadline IS NULL OR deadline >= CURDATE())");
+    $activeForm = $db->selectOne("SELECT id, tahun_ajaran FROM tracer_study_forms WHERE status = 'active' ORDER BY id DESC LIMIT 1");
+    $tracerResponses = $activeForm
+        ? $db->count('SELECT COUNT(*) FROM tracer_study_responses WHERE form_id = ?', [$activeForm['id']])
+        : null;
+
+    $queues = [
+        ['label' => 'Verifikasi alumni', 'detail' => 'Pendaftaran akun alumni', 'count' => (int) $alumniCounts['pending_count'], 'path' => '/admin/alumni?status=pending'],
+        ['label' => 'Verifikasi mitra BKK', 'detail' => 'Pendaftaran akun perusahaan', 'count' => (int) $partnerCounts['pending_count'], 'path' => '/admin/perusahaan?status=pending'],
+        ['label' => 'Pengajuan dokumen', 'detail' => 'Permintaan dokumen dari alumni', 'count' => $pendingDocuments, 'path' => '/admin/dokumen?status=menunggu'],
+    ];
+    $pendingTotal = array_sum(array_column($queues, 'count'));
+    $metrics = [
+        ['label' => 'Akun alumni aktif', 'count' => (int) $alumniCounts['active_count']],
+        ['label' => 'Akun mitra aktif', 'count' => (int) $partnerCounts['active_count']],
+        ['label' => 'Lowongan terbuka', 'count' => $openJobs],
+    ];
+
+    $activityKeys = array_keys($activityNames);
+    $activityParams = implode(', ', array_fill(0, count($activityKeys), '?'));
+    $activity = $db->select(
+        $activityColumns . " WHERE l.aktivitas IN ($activityParams) ORDER BY l.created_at DESC, l.id DESC LIMIT 5",
+        $activityKeys
+    );
+}
+
+$pageTitle = $auditMode ? 'Riwayat Aktivitas Portal' : 'Dashboard Administrator';
 ?>
-<?php require_once __DIR__ . '/../../templates/header.php'; ?>
-<?php require_once __DIR__ . '/../../templates/sidebar.php'; ?>
+<?php require __DIR__ . '/../../templates/header.php'; ?>
+<?php require __DIR__ . '/../../templates/sidebar.php'; ?>
 
-<!-- Content Area Inside Sidebar Container -->
-<div class="space-y-8">
-
-    <!-- Top Stats Section -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
-        
-        <!-- Total Alumni -->
-        <div class="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-xs hover:shadow-md transition-all">
-            <div class="flex items-center justify-between mb-3">
-                <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Total Alumni</span>
-                <div class="w-9 h-9 rounded-xl bg-primary-50 text-primary-600 flex items-center justify-center">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197m13.5-9a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z"/>
-                    </svg>
-                </div>
-            </div>
-            <h4 class="text-2xl font-black text-slate-900"><?= number_format($totalAlumni) ?></h4>
-            <p class="text-[11px] text-emerald-600 font-semibold mt-1">Alumni Aktif Terdata</p>
-        </div>
-
-        <!-- Pending Alumni -->
-        <div class="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-xs hover:shadow-md transition-all">
-            <div class="flex items-center justify-between mb-3">
-                <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Alumni Baru</span>
-                <div class="w-9 h-9 rounded-xl <?= $totalPendingAlumni > 0 ? 'bg-amber-50 text-amber-600' : 'bg-slate-100 text-slate-400' ?> flex items-center justify-center">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/>
-                    </svg>
-                </div>
-            </div>
-            <h4 class="text-2xl font-black <?= $totalPendingAlumni > 0 ? 'text-amber-600' : 'text-slate-900' ?>">
-                <?= number_format($totalPendingAlumni) ?>
-            </h4>
-            <p class="text-[11px] text-slate-500 mt-1">Menunggu Approval</p>
-        </div>
-
-        <!-- Perusahaan Pending -->
-        <div class="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-xs hover:shadow-md transition-all">
-            <div class="flex items-center justify-between mb-3">
-                <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Mitra PT Baru</span>
-                <div class="w-9 h-9 rounded-xl <?= $totalPerusahaanPending > 0 ? 'bg-purple-50 text-purple-600' : 'bg-slate-100 text-slate-400' ?> flex items-center justify-center">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/>
-                    </svg>
-                </div>
-            </div>
-            <h4 class="text-2xl font-black <?= $totalPerusahaanPending > 0 ? 'text-purple-600' : 'text-slate-900' ?>">
-                <?= number_format($totalPerusahaanPending) ?>
-            </h4>
-            <p class="text-[11px] text-slate-500 mt-1">Menunggu Verifikasi</p>
-        </div>
-
-        <!-- Lowongan Aktif -->
-        <div class="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-xs hover:shadow-md transition-all">
-            <div class="flex items-center justify-between mb-3">
-                <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Lowongan</span>
-                <div class="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/>
-                    </svg>
-                </div>
-            </div>
-            <h4 class="text-2xl font-black text-slate-900"><?= number_format($totalLowonganAktif) ?></h4>
-            <p class="text-[11px] text-blue-600 font-semibold mt-1">Peluang Kerja Aktif</p>
-        </div>
-
-        <!-- Tracer Study Responses -->
-        <div class="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-xs hover:shadow-md transition-all">
-            <div class="flex items-center justify-between mb-3">
-                <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Tracer Study</span>
-                <div class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/>
-                    </svg>
-                </div>
-            </div>
-            <h4 class="text-2xl font-black text-slate-900"><?= number_format($totalTracerStudy) ?></h4>
-            <p class="text-[11px] text-emerald-600 font-semibold mt-1">Respon Masuk</p>
-        </div>
-
-        <!-- Pengajuan Dokumen -->
-        <div class="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-xs hover:shadow-md transition-all">
-            <div class="flex items-center justify-between mb-3">
-                <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Legalisir</span>
-                <div class="w-9 h-9 rounded-xl <?= $totalPendingDokumen > 0 ? 'bg-rose-50 text-rose-600' : 'bg-slate-100 text-slate-400' ?> flex items-center justify-center">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
-                    </svg>
-                </div>
-            </div>
-            <h4 class="text-2xl font-black <?= $totalPendingDokumen > 0 ? 'text-rose-600' : 'text-slate-900' ?>">
-                <?= number_format($totalPendingDokumen) ?>
-            </h4>
-            <p class="text-[11px] text-slate-500 mt-1">Perlu Diproses</p>
-        </div>
-
-    </div>
-
-    <!-- Main Section: 2 Columns -->
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        
-        <!-- Left: Approval Lists (2 Columns Wide) -->
-        <div class="lg:col-span-2 space-y-8">
-            
-            <!-- Pending Alumni Registrations Card -->
-            <div class="bg-white rounded-3xl border border-slate-200/90 shadow-xs overflow-hidden">
-                <div class="p-6 sm:p-7 border-b border-slate-100 flex items-center justify-between">
+<div class="admin-overview">
+    <?php if (!$auditMode): ?>
+        <div class="admin-overview-grid">
+            <section class="admin-overview-panel admin-overview-queues" aria-labelledby="overview-queue-title">
+                <div class="admin-overview-section-header">
                     <div>
-                        <div class="flex items-center gap-2">
-                            <h3 class="text-lg font-bold text-slate-900">Pendaftaran Alumni Menunggu Verifikasi</h3>
-                            <?php if ($totalPendingAlumni > 0): ?>
-                                <span class="px-2 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800">
-                                    <?= $totalPendingAlumni ?> Baru
+                        <h2 id="overview-queue-title">Perlu Ditangani</h2>
+                        <?php if ($pendingTotal === 0): ?>
+                            <p class="admin-overview-empty">Semua antrean sudah ditangani.</p>
+                        <?php endif; ?>
+                    </div>
+                    <?php if ($pendingTotal > 0): ?>
+                        <p class="admin-overview-total"><?= number_format($pendingTotal, 0, ',', '.') ?> menunggu</p>
+                    <?php endif; ?>
+                </div>
+                <ul class="admin-overview-queue-list" role="list">
+                    <?php foreach ($queues as $queue): ?>
+                        <li>
+                            <a class="admin-overview-queue" href="<?= e(base_url($queue['path'])) ?>">
+                                <span class="admin-overview-count<?= $queue['count'] > 0 ? ' has-pending' : '' ?>"><?= number_format($queue['count'], 0, ',', '.') ?><span class="sr-only"> menunggu</span></span>
+                                <span class="admin-overview-queue-copy">
+                                    <strong><?= e($queue['label']) ?></strong>
+                                    <span><?= e($queue['detail']) ?></span>
                                 </span>
+                                <span class="admin-overview-queue-arrow" aria-hidden="true">→</span>
+                            </a>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
+            </section>
+
+            <section class="admin-overview-panel admin-overview-tracer" aria-labelledby="overview-tracer-title">
+                <h2 id="overview-tracer-title">Tracer Study</h2>
+                <?php if ($activeForm): ?>
+                    <p class="admin-overview-period">Tahun ajaran <?= e($activeForm['tahun_ajaran']) ?></p>
+                    <p class="admin-overview-responses">
+                        <strong><?= number_format($tracerResponses, 0, ',', '.') ?></strong>
+                        <span>Respons masuk</span>
+                    </p>
+                <?php else: ?>
+                    <p class="admin-overview-period">Belum ada periode aktif.</p>
+                <?php endif; ?>
+                <a class="admin-overview-tracer-link" href="<?= e(base_url('/admin/tracer-study' . ($activeForm ? '?form=' . (int) $activeForm['id'] : ''))) ?>">
+                    <?= $activeForm ? 'Lihat Respons Periode' : 'Kelola Tracer Study' ?> <span aria-hidden="true">→</span>
+                </a>
+            </section>
+        </div>
+
+        <section class="admin-overview-summary" aria-labelledby="overview-metrics-title">
+            <h2 id="overview-metrics-title">Ringkasan Portal</h2>
+            <dl class="admin-overview-panel admin-overview-metrics">
+                <?php foreach ($metrics as $metric): ?>
+                    <div>
+                        <dt><?= e($metric['label']) ?></dt>
+                        <dd><?= number_format($metric['count'], 0, ',', '.') ?></dd>
+                    </div>
+                <?php endforeach; ?>
+            </dl>
+        </section>
+
+        <div class="admin-overview-grid admin-overview-bottom">
+    <?php endif; ?>
+
+        <section class="admin-overview-panel admin-overview-activity" aria-labelledby="overview-activity-title">
+            <div class="admin-overview-section-header">
+                <h2 id="overview-activity-title"><?= $auditMode ? 'Catatan Aktivitas' : 'Aktivitas Terbaru' ?></h2>
+                <a class="admin-overview-link" href="<?= e(base_url($dashboardPath . ($auditMode ? '' : '?riwayat=1'))) ?>">
+                    <?= $auditMode ? 'Kembali ke Dashboard' : 'Lihat Riwayat' ?>
+                </a>
+            </div>
+            <?php if ($activity): ?>
+                <ul class="admin-overview-activity-list" role="list">
+                    <?php foreach ($activity as $event): ?>
+                        <li>
+                            <div>
+                                <strong><?= e($activityNames[$event['aktivitas']] ?? $event['aktivitas']) ?></strong>
+                                <?php if ($auditMode): ?>
+                                    <p><?= e($event['actor'] ?: 'Sistem') ?></p>
+                                    <?php if (!empty($event['detail'])): ?><p><?= e($event['detail']) ?></p><?php endif; ?>
+                                <?php endif; ?>
+                            </div>
+                            <?php if (!empty($event['created_at'])): ?>
+                                <time datetime="<?= e(date(DATE_ATOM, strtotime($event['created_at']))) ?>"><?= e(format_date($event['created_at'], 'j F Y, H:i')) ?></time>
                             <?php endif; ?>
-                        </div>
-                        <p class="text-xs text-slate-500 mt-0.5">Periksa NISN dan identitas lulusan sebelum menyetujui akun</p>
-                    </div>
-                    <a href="<?= base_url('/admin/alumni') ?>" class="text-xs font-bold text-primary-600 hover:text-primary-700 transition-colors">
-                        Kelola Semua Alumni &rarr;
-                    </a>
-                </div>
-
-                <?php if (empty($recentPending)): ?>
-                    <div class="p-12 text-center text-slate-400">
-                        <div class="w-14 h-14 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto mb-3">
-                            <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
-                            </svg>
-                        </div>
-                        <h4 class="font-bold text-slate-800 text-sm">Semua Pendaftaran Telah Diproses</h4>
-                        <p class="text-xs text-slate-500 mt-1">Tidak ada alumni yang sedang menunggu persetujuan akun saat ini.</p>
-                    </div>
-                <?php else: ?>
-                    <div class="overflow-x-auto">
-                        <table class="w-full text-left border-collapse">
-                            <thead>
-                                <tr class="border-b border-slate-100 bg-slate-50/70 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                                    <th class="py-3 px-6">Nama Alumni</th>
-                                    <th class="py-3 px-6">Jurusan & Tahun</th>
-                                    <th class="py-3 px-6">Email / Kontak</th>
-                                    <th class="py-3 px-6 text-right">Aksi</th>
-                                </tr>
-                            </thead>
-                            <tbody class="divide-y divide-slate-100 text-xs">
-                                <?php foreach ($recentPending as $alumni): ?>
-                                    <tr class="hover:bg-slate-50/60 transition-colors">
-                                        <td class="py-4 px-6 font-bold text-slate-900">
-                                            <div class="flex items-center gap-3">
-                                                <div class="w-9 h-9 rounded-xl bg-primary-100 text-primary-700 flex items-center justify-center font-bold text-xs uppercase flex-shrink-0">
-                                                    <?= e(getInitials($alumni['nama_lengkap'] ?? 'A')) ?>
-                                                </div>
-                                                <div>
-                                                    <div class="text-slate-900"><?= e($alumni['nama_lengkap']) ?></div>
-                                                    <div class="text-[11px] text-slate-400 font-normal">NISN: <?= e($alumni['nisn'] ?? '-') ?></div>
-                                                </div>
-                                            </div>
-                                        </td>
-                                        <td class="py-4 px-6">
-                                            <div class="font-semibold text-slate-700"><?= e($alumni['jurusan'] ?? '-') ?></div>
-                                            <div class="text-slate-400">Lulus: <?= e($alumni['tahun_lulus'] ?? '-') ?></div>
-                                        </td>
-                                        <td class="py-4 px-6 text-slate-600">
-                                            <div><?= e($alumni['email'] ?? '-') ?></div>
-                                            <div class="text-slate-400"><?= e($alumni['no_hp'] ?? '-') ?></div>
-                                        </td>
-                                        <td class="py-4 px-6 text-right">
-                                            <a href="<?= base_url('/admin/alumni/detail?id=' . $alumni['id']) ?>" 
-                                               class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-primary-50 text-primary-700 hover:bg-primary-600 hover:text-white font-bold text-xs transition-all shadow-2xs">
-                                                <span>Tinjau</span>
-                                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
-                                                </svg>
-                                            </a>
-                                        </td>
-                                    </tr>
-                                <?php endforeach; ?>
-                            </tbody>
-                        </table>
-                    </div>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
+                <?php if ($auditMode && $auditPage->total_pages > 1): ?>
+                    <nav class="admin-overview-audit-pages" aria-label="Halaman riwayat">
+                        <?php if ($auditPage->current_page > 1): ?><a href="<?= e($auditPage->url($auditPage->current_page - 1)) ?>" rel="prev">Sebelumnya</a><?php endif; ?>
+                        <span>Halaman <?= $auditPage->current_page ?> dari <?= $auditPage->total_pages ?></span>
+                        <?php if ($auditPage->current_page < $auditPage->total_pages): ?><a href="<?= e($auditPage->url($auditPage->current_page + 1)) ?>" rel="next">Berikutnya</a><?php endif; ?>
+                    </nav>
                 <?php endif; ?>
-            </div>
-
-            <!-- Pending Companies Card -->
-            <?php if (!empty($recentPerusahaanPending)): ?>
-                <div class="bg-white rounded-3xl border border-slate-200/90 shadow-xs overflow-hidden">
-                    <div class="p-6 sm:p-7 border-b border-slate-100 flex items-center justify-between">
-                        <div>
-                            <div class="flex items-center gap-2">
-                                <h3 class="text-lg font-bold text-slate-900">Pendaftaran Perusahaan Menunggu Verifikasi</h3>
-                                <span class="px-2 py-0.5 rounded-full text-xs font-bold bg-purple-100 text-purple-800">
-                                    <?= count($recentPerusahaanPending) ?> Perusahaan
-                                </span>
-                            </div>
-                            <p class="text-xs text-slate-500 mt-0.5">Verifikasi legalitas mitra sebelum mereka dapat memposting lowongan kerja</p>
-                        </div>
-                        <a href="<?= base_url('/admin/perusahaan') ?>" class="text-xs font-bold text-primary-600 hover:text-primary-700 transition-colors">
-                            Kelola Semua &rarr;
-                        </a>
-                    </div>
-                    <div class="divide-y divide-slate-100 text-xs">
-                        <?php foreach ($recentPerusahaanPending as $pt): ?>
-                            <div class="p-5 flex items-center justify-between hover:bg-slate-50/60 transition-colors">
-                                <div class="flex items-center gap-3.5">
-                                    <div class="w-10 h-10 rounded-xl bg-purple-50 text-purple-700 flex items-center justify-center font-bold text-sm uppercase">
-                                        <?= mb_substr($pt['nama_perusahaan'] ?? 'P', 0, 1) ?>
-                                    </div>
-                                    <div>
-                                        <h4 class="font-bold text-slate-900 text-sm"><?= e($pt['nama_perusahaan']) ?></h4>
-                                        <div class="flex items-center gap-2 text-slate-500 mt-0.5">
-                                            <span><?= e($pt['bidang_usaha'] ?? 'Mitra Industri') ?></span>
-                                            <span class="w-1 h-1 rounded-full bg-slate-300"></span>
-                                            <span>CP: <?= e($pt['contact_person'] ?? '-') ?></span>
-                                            <span class="w-1 h-1 rounded-full bg-slate-300"></span>
-                                            <span><?= e($pt['email'] ?? $pt['user_email'] ?? '-') ?></span>
-                                        </div>
-                                    </div>
-                                </div>
-                                <a href="<?= base_url('/admin/perusahaan') ?>" class="px-3.5 py-1.5 rounded-xl bg-purple-50 hover:bg-purple-600 text-purple-700 hover:text-white font-bold transition-colors">
-                                    Verifikasi PT
-                                </a>
-                            </div>
-                        <?php endforeach; ?>
-                    </div>
-                </div>
+            <?php else: ?>
+                <p class="admin-overview-empty">Belum ada aktivitas yang tercatat di sini.</p>
             <?php endif; ?>
+        </section>
 
-            <!-- Activity Log Card -->
-            <div class="bg-white rounded-3xl border border-slate-200/90 shadow-xs p-6 sm:p-7">
-                <div class="flex items-center justify-between mb-5">
-                    <div>
-                        <h3 class="text-lg font-bold text-slate-900">Log Aktivitas Portal (Audit Trail)</h3>
-                        <p class="text-xs text-slate-500 mt-0.5">Riwayat login, pembaruan data, dan interaksi sistem terbaru</p>
-                    </div>
-                </div>
-
-                <?php if (empty($recentActivity)): ?>
-                    <p class="text-xs text-slate-400 text-center py-6">Belum ada riwayat aktivitas yang tercatat.</p>
-                <?php else: ?>
-                    <div class="space-y-3">
-                        <?php foreach ($recentActivity as $log): ?>
-                            <div class="flex items-start gap-3.5 p-3 rounded-2xl bg-slate-50/70 border border-slate-100 hover:bg-white hover:shadow-2xs transition-all">
-                                <div class="w-8 h-8 rounded-xl bg-white border border-slate-200 flex items-center justify-center text-slate-600 flex-shrink-0 mt-0.5 shadow-2xs">
-                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
-                                    </svg>
-                                </div>
-                                <div class="flex-1 min-w-0">
-                                    <div class="flex items-center justify-between gap-2">
-                                        <p class="text-xs font-bold text-slate-900">
-                                            <?= e($log['user_nama'] ?? 'Pengguna') ?>
-                                            <span class="text-[10px] font-semibold text-slate-400 uppercase ml-1">(<?= e($log['user_role'] ?? 'system') ?>)</span>
-                                        </p>
-                                        <span class="text-[11px] text-slate-400 flex-shrink-0"><?= time_ago($log['created_at']) ?></span>
-                                    </div>
-                                    <p class="text-xs text-slate-700 font-medium mt-0.5"><?= e($log['aktivitas']) ?></p>
-                                    <?php if (!empty($log['detail'])): ?>
-                                        <p class="text-[11px] text-slate-500 mt-0.5 line-clamp-1"><?= e($log['detail']) ?></p>
-                                    <?php endif; ?>
-                                </div>
-                            </div>
-                        <?php endforeach; ?>
-                    </div>
-                <?php endif; ?>
-            </div>
-
+    <?php if (!$auditMode): ?>
+            <section class="admin-overview-panel admin-overview-actions" aria-labelledby="overview-action-title">
+                <h2 id="overview-action-title">Buat Konten</h2>
+                <a href="<?= e(base_url('/admin/lowongan/tambah')) ?>">Tambah Lowongan <span aria-hidden="true">→</span></a>
+                <a href="<?= e(base_url('/admin/berita/tambah')) ?>">Tulis Berita <span aria-hidden="true">→</span></a>
+            </section>
         </div>
-
-        <!-- Right: Admin Shortcuts & Quick Actions (1 Column Wide) -->
-        <div class="space-y-8">
-            
-            <!-- Admin Navigation Grid -->
-            <div class="bg-white rounded-3xl p-6 border border-slate-200/90 shadow-xs">
-                <h3 class="text-base font-bold text-slate-900 mb-4 flex items-center gap-2">
-                    <svg class="w-5 h-5 text-primary-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/>
-                    </svg>
-                    <span>Pintasan Pengelolaan</span>
-                </h3>
-
-                <div class="grid grid-cols-1 gap-2.5">
-                    <a href="<?= base_url('/admin/alumni') ?>" class="flex items-center justify-between p-3.5 rounded-2xl bg-slate-50 hover:bg-primary-50 border border-slate-100 hover:border-primary-200 text-slate-700 hover:text-primary-700 transition-all group">
-                        <div class="flex items-center gap-3">
-                            <div class="w-9 h-9 rounded-xl bg-white border border-slate-200 flex items-center justify-center text-primary-600 shadow-2xs group-hover:scale-110 transition-transform">
-                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197m13.5-9a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z"/>
-                                </svg>
-                            </div>
-                            <div class="text-xs font-bold text-slate-900 group-hover:text-primary-700">Data Master Alumni</div>
-                        </div>
-                        <span class="text-xs font-bold text-slate-400 group-hover:text-primary-600">&rarr;</span>
-                    </a>
-
-                    <a href="<?= base_url('/admin/tracer-study') ?>" class="flex items-center justify-between p-3.5 rounded-2xl bg-slate-50 hover:bg-emerald-50 border border-slate-100 hover:border-emerald-200 text-slate-700 hover:text-emerald-700 transition-all group">
-                        <div class="flex items-center gap-3">
-                            <div class="w-9 h-9 rounded-xl bg-white border border-slate-200 flex items-center justify-center text-emerald-600 shadow-2xs group-hover:scale-110 transition-transform">
-                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/>
-                                </svg>
-                            </div>
-                            <div class="text-xs font-bold text-slate-900 group-hover:text-emerald-700">Form & Hasil Tracer Study</div>
-                        </div>
-                        <span class="text-xs font-bold text-slate-400 group-hover:text-emerald-600">&rarr;</span>
-                    </a>
-
-                    <a href="<?= base_url('/admin/lowongan') ?>" class="flex items-center justify-between p-3.5 rounded-2xl bg-slate-50 hover:bg-blue-50 border border-slate-100 hover:border-blue-200 text-slate-700 hover:text-blue-700 transition-all group">
-                        <div class="flex items-center gap-3">
-                            <div class="w-9 h-9 rounded-xl bg-white border border-slate-200 flex items-center justify-center text-blue-600 shadow-2xs group-hover:scale-110 transition-transform">
-                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/>
-                                </svg>
-                            </div>
-                            <div class="text-xs font-bold text-slate-900 group-hover:text-blue-700">Moderasi Lowongan Kerja</div>
-                        </div>
-                        <span class="text-xs font-bold text-slate-400 group-hover:text-blue-600">&rarr;</span>
-                    </a>
-
-                    <a href="<?= base_url('/admin/dokumen') ?>" class="flex items-center justify-between p-3.5 rounded-2xl bg-slate-50 hover:bg-rose-50 border border-slate-100 hover:border-rose-200 text-slate-700 hover:text-rose-700 transition-all group">
-                        <div class="flex items-center gap-3">
-                            <div class="w-9 h-9 rounded-xl bg-white border border-slate-200 flex items-center justify-center text-rose-600 shadow-2xs group-hover:scale-110 transition-transform">
-                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
-                                </svg>
-                            </div>
-                            <div class="text-xs font-bold text-slate-900 group-hover:text-rose-700">Legalisir Ijazah Masuk</div>
-                        </div>
-                        <span class="text-xs font-bold text-slate-400 group-hover:text-rose-600">&rarr;</span>
-                    </a>
-
-                    <a href="<?= base_url('/admin/berita') ?>" class="flex items-center justify-between p-3.5 rounded-2xl bg-slate-50 hover:bg-amber-50 border border-slate-100 hover:border-amber-200 text-slate-700 hover:text-amber-700 transition-all group">
-                        <div class="flex items-center gap-3">
-                            <div class="w-9 h-9 rounded-xl bg-white border border-slate-200 flex items-center justify-center text-amber-600 shadow-2xs group-hover:scale-110 transition-transform">
-                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z"/>
-                                </svg>
-                            </div>
-                            <div class="text-xs font-bold text-slate-900 group-hover:text-amber-700">Publikasi Berita & Agenda</div>
-                        </div>
-                        <span class="text-xs font-bold text-slate-400 group-hover:text-amber-600">&rarr;</span>
-                    </a>
-
-                    <a href="<?= base_url('/admin/laporan') ?>" class="flex items-center justify-between p-3.5 rounded-2xl bg-slate-50 hover:bg-indigo-50 border border-slate-100 hover:border-indigo-200 text-slate-700 hover:text-indigo-700 transition-all group">
-                        <div class="flex items-center gap-3">
-                            <div class="w-9 h-9 rounded-xl bg-white border border-slate-200 flex items-center justify-center text-indigo-600 shadow-2xs group-hover:scale-110 transition-transform">
-                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
-                                </svg>
-                            </div>
-                            <div class="text-xs font-bold text-slate-900 group-hover:text-indigo-700">Laporan & Export Excel</div>
-                        </div>
-                        <span class="text-xs font-bold text-slate-400 group-hover:text-indigo-600">&rarr;</span>
-                    </a>
-                </div>
-            </div>
-
-            <!-- School Accreditation & System Info Card -->
-            <div class="bg-gradient-to-br from-primary-950 to-slate-900 rounded-3xl p-6 text-white border border-primary-800 shadow-lg">
-                <div class="flex items-center gap-3 mb-3">
-                    <img class="w-10 h-10 shrink-0 object-contain" src="<?= e(base_url('/assets/img/logo-smk-pasundan-2.png')) ?>" alt="" width="380" height="400">
-                    <div>
-                        <h4 class="font-bold text-sm text-white">SMK Pasundan 2 Bandung</h4>
-                        <span class="text-[10px] font-semibold uppercase text-emerald-400 tracking-wider">Status Akreditasi A</span>
-                    </div>
-                </div>
-                <p class="text-xs text-slate-300 leading-relaxed mb-4">
-                    Data alumni dan tracer study disinkronkan untuk kebutuhan akreditasi sekolah, BKK (Bursa Kerja Khusus), dan pelaporan Kemendikbudristek.
-                </p>
-                <div class="pt-3 border-t border-white/10 flex items-center justify-between text-[11px] text-slate-400">
-                    <span>Server: Nginx / PHP <?= PHP_VERSION ?></span>
-                    <span class="text-emerald-400 font-medium">&bull; Sistem Normal</span>
-                </div>
-            </div>
-
-        </div>
-
-    </div>
-
+    <?php endif; ?>
 </div>
 
-<?php require_once __DIR__ . '/../../templates/footer_sidebar.php'; ?>
-
+<?php require __DIR__ . '/../../templates/footer_sidebar.php'; ?>
 </main>
 </body>
 </html>
