@@ -12,15 +12,34 @@ $notificationUrl = match ($userRole) {
     default => $dashboardUrl,
 };
 ?>
-<!-- Notification Bell Button -->
-<a href="<?= e($notificationUrl) ?>" class="portal-account-bell relative p-2.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-xl transition-colors" aria-label="<?= $notifCount > 0 ? 'Notifikasi, ' . $notifCount . ' belum dibaca' : 'Notifikasi' ?>">
-    <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/>
-    </svg>
-    <?php if ($notifCount > 0): ?>
-        <span aria-hidden="true" class="absolute top-1.5 right-1.5 w-4 h-4 bg-rose-500 text-white text-[10px] rounded-full flex items-center justify-center font-extrabold ring-2 ring-white"><?= $notifCount > 9 ? '9+' : $notifCount ?></span>
+<?php
+$showNotificationPreview = $userRole === 'admin';
+$bellLabel = $notifCount > 0 ? 'Notifikasi, ' . $notifCount . ' belum dibaca' : 'Notifikasi';
+$bellClass = 'portal-account-bell relative p-2.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-xl transition-colors';
+?>
+<?php foreach ($showNotificationPreview ? ['link', 'preview'] : ['link'] as $bellVariant): ?>
+    <?php if ($bellVariant === 'preview'): ?>
+        <button type="button" id="admin-notification-trigger" class="<?= e($bellClass) ?> notification-trigger"
+                popovertarget="admin-notification-popover" aria-label="<?= e($bellLabel) ?>">
+    <?php else: ?>
+        <a href="<?= e($notificationUrl) ?>" class="<?= e($bellClass) ?><?= $showNotificationPreview ? ' notification-fallback' : '' ?>"
+           aria-label="<?= e($bellLabel) ?>">
     <?php endif; ?>
-</a>
+        <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/>
+        </svg>
+        <?php if ($notifCount > 0): ?>
+            <span aria-hidden="true" class="absolute top-1.5 right-1.5 w-4 h-4 bg-rose-500 text-white text-[10px] rounded-full flex items-center justify-center font-extrabold ring-2 ring-white"><?= $notifCount > 9 ? '9+' : $notifCount ?></span>
+        <?php endif; ?>
+    <?php if ($bellVariant === 'preview'): ?>
+        </button>
+    <?php else: ?>
+        </a>
+    <?php endif; ?>
+<?php endforeach; ?>
+<?php if ($showNotificationPreview): ?>
+    <?php require __DIR__ . '/admin_notification_preview.php'; ?>
+<?php endif; ?>
 
 <!-- User Profile Menu -->
 <div class="relative" x-data="{ open: false }" @click.away="open = false"

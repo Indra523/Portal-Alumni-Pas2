@@ -113,6 +113,10 @@ $activeMainPath = match ($mainNavPath) {
     <?php if (in_array($mainNavPath, ['/tentang', '/admin/tentang'], true)): ?>
         <link rel="stylesheet" href="<?= e(base_url('/assets/css/portal-about.css?v=1')) ?>">
     <?php endif; ?>
+    <?php if ($isLoggedIn && $userRole === 'admin'): ?>
+        <link rel="stylesheet" href="<?= e(base_url('/assets/css/admin-notifications.css?v=1')) ?>">
+        <script defer src="<?= e(base_url('/assets/js/admin-notifications.js?v=1')) ?>"></script>
+    <?php endif; ?>
     <?php if ($mainNavPath === '/admin/dashboard'): ?>
         <link rel="stylesheet" href="<?= e(base_url('/assets/css/admin-overview.css?v=1')) ?>">
     <?php endif; ?>
