@@ -26,6 +26,7 @@ $footerContact = portalAboutContact($aboutFooterContent ?? portalAboutContent($c
                         <li><a href="<?= e(base_url('/alumni')) ?>">Jejaring Alumni</a></li>
                         <li><a href="<?= e(base_url('/kiprah-alumni')) ?>">Kiprah Alumni</a></li>
                         <li><a href="<?= e(base_url('/lowongan')) ?>">Karier BKK</a></li>
+                        <li><a href="<?= e(base_url('/daftar-mitra')) ?>">Daftar Mitra BKK</a></li>
                         <li><a href="<?= e(base_url('/berita')) ?>">Berita Sekolah</a></li>
                         <li><a href="<?= e(base_url('/tentang')) ?>">Tentang Sekolah</a></li>
                     </ul>

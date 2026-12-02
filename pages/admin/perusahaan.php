@@ -8,26 +8,26 @@ requireRole('admin');
 
 $db = db();
 
-// Handle POST actions
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $action = $_POST['action'] ?? '';
-    $id = (int)($_POST['id'] ?? 0);
-
     csrfVerify();
 
-    if ($action === 'approve' && $id > 0) {
-        $db->update("UPDATE users SET status = 'active' WHERE id = (SELECT user_id FROM perusahaan WHERE id = ?)", [$id]);
-        logActivity(getUserId(), 'approve_perusahaan', "Approved perusahaan ID: $id");
-        setFlash('success', 'Perusahaan berhasil disetujui.');
-        header('Location: perusahaan.php');
-        exit;
-    }
+    $action = $_POST['action'] ?? '';
+    $id = filter_var($_POST['id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    if ($id !== false && in_array($action, ['approve', 'reject'], true)) {
+        $approved = $action === 'approve';
+        $updated = $db->update(
+            "UPDATE perusahaan p JOIN users u ON u.id = p.user_id
+             SET p.status = ?, u.status = ? WHERE p.id = ? AND u.role = 'perusahaan' AND u.status = 'pending'",
+            [$approved ? 'approved' : 'rejected', $approved ? 'active' : 'rejected', $id]
+        );
 
-    if ($action === 'reject' && $id > 0) {
-        $db->update("UPDATE users SET status = 'rejected' WHERE id = (SELECT user_id FROM perusahaan WHERE id = ?)", [$id]);
-        logActivity(getUserId(), 'reject_perusahaan', "Rejected perusahaan ID: $id");
-        setFlash('success', 'Perusahaan berhasil ditolak.');
-        header('Location: perusahaan.php');
+        if ($updated) {
+            logActivity(getUserId(), $action . '_perusahaan', "Verifikasi perusahaan ID: $id");
+            setFlash('success', $approved ? 'Perusahaan berhasil disetujui.' : 'Perusahaan berhasil ditolak.');
+        } else {
+            setFlash('warning', 'Pendaftaran perusahaan sudah diproses atau tidak ditemukan.');
+        }
+        header('Location: ' . base_url('/admin/perusahaan'), true, 303);
         exit;
     }
 }
@@ -46,7 +46,7 @@ $where = "WHERE p.nama_perusahaan LIKE ?";
 $params = ['%' . $search . '%'];
 if ($statusFilter !== 'all') {
     $where .= " AND u.status = ?";
-    $params[] = $statusFilter;
+    $params[] = $statusFilter === 'approved' ? 'active' : $statusFilter;
 }
 
 // Count total

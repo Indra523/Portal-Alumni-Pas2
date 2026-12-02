@@ -78,7 +78,7 @@ $emptyTitle = match (true) {
     $status === 'closed' => 'Belum ada lowongan di arsip',
     default => 'Belum ada lowongan terbuka',
 };
-$partnerUrl = getUserRole() === 'perusahaan' ? '/perusahaan/lowongan/tambah' : '/register?role=perusahaan';
+$partnerUrl = getUserRole() === 'perusahaan' ? '/perusahaan/lowongan/tambah' : '/daftar-mitra';
 
 require_once __DIR__ . '/../../templates/header.php';
 ?>
@@ -255,7 +255,7 @@ require_once __DIR__ . '/../../templates/header.php';
 
         <aside class="job-board-partners" aria-labelledby="job-board-partners">
             <h2 id="job-board-partners">Untuk perusahaan</h2>
-            <a class="job-board-text-link" href="<?= e(base_url($partnerUrl)) ?>">Pasang lowongan <span aria-hidden="true">→</span></a>
+            <a class="job-board-text-link" href="<?= e(base_url($partnerUrl)) ?>"><?= getUserRole() === 'perusahaan' ? 'Pasang lowongan' : 'Daftar Mitra BKK' ?> <span aria-hidden="true">→</span></a>
         </aside>
     </div>
 </div>

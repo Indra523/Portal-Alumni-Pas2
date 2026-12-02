@@ -27,65 +27,80 @@ function registerUser($emailOrData, string $password = '', string $role = 'alumn
     }
 
     if (empty($email) || empty($password)) {
-        return ['success' => false, 'message' => 'Email dan password harus diisi.'];
+        return ['success' => false, 'message' => 'Email dan kata sandi harus diisi.'];
+    }
+    if (!in_array($role, ['alumni', 'perusahaan'], true)) {
+        return ['success' => false, 'message' => 'Jenis pendaftaran tidak valid.'];
     }
 
-    // Check if email already exists
-    $existing = $db->selectOne("SELECT id FROM users WHERE email = ?", [$email]);
-    if ($existing) {
-        return ['success' => false, 'message' => 'Email sudah terdaftar. Silakan gunakan email lain atau login.'];
+    $duplicateEmail = [
+        'success' => false,
+        'field' => 'email',
+        'message' => 'Email sudah terdaftar. Silakan masuk atau gunakan email lain.',
+    ];
+    if ($db->selectOne('SELECT id FROM users WHERE email = ?', [$email])) {
+        return $duplicateEmail;
     }
 
-    // Hash password
     $hashedPassword = password_hash($password, PASSWORD_BCRYPT, ['cost' => 12]);
+    $db->beginTransaction();
+    try {
+        $userId = $db->insert(
+            "INSERT INTO users (email, password, role, status) VALUES (?, ?, ?, 'pending')",
+            [$email, $hashedPassword, $role]
+        );
 
-    // Insert user
-    $userId = $db->insert(
-        "INSERT INTO users (email, password, role, status) VALUES (?, ?, ?, ?)",
-        [$email, $hashedPassword, $role, 'pending']
-    );
+        if ($role === 'alumni') {
+            $db->insert(
+                'INSERT INTO alumni (user_id, nama_lengkap, nisn, tahun_lulus, jurusan, no_hp, is_public) VALUES (?, ?, ?, ?, ?, ?, 0)',
+                [
+                    $userId,
+                    $data['nama_lengkap'] ?? '',
+                    $data['nisn'] ?? null,
+                    $data['tahun_lulus'] ?? date('Y'),
+                    $data['jurusan'] ?? '',
+                    ($data['no_hp'] ?? '') ?: null,
+                ]
+            );
+        } else {
+            $db->insert(
+                'INSERT INTO perusahaan (user_id, nama_perusahaan, bidang_usaha, contact_person, no_telp, email) VALUES (?, ?, ?, ?, ?, ?)',
+                [
+                    $userId,
+                    $data['nama_perusahaan'] ?? '',
+                    $data['bidang_usaha'] ?? '',
+                    $data['contact_person'] ?? '',
+                    ($data['no_telp'] ?? '') ?: null,
+                    $email,
+                ]
+            );
+        }
 
-    if (!$userId) {
-        return ['success' => false, 'message' => 'Gagal membuat akun. Silakan coba beberapa saat lagi.'];
+        $db->commit();
+    } catch (PDOException $error) {
+        if ($db->getConnection()->inTransaction()) {
+            $db->rollback();
+        }
+        if (($error->errorInfo[1] ?? null) === 1062 && $db->selectOne('SELECT id FROM users WHERE email = ?', [$email])) {
+            return $duplicateEmail;
+        }
+
+        error_log('Portal registration could not be saved. SQLSTATE: ' . $error->getCode());
+        return ['success' => false, 'message' => 'Pendaftaran belum dapat disimpan. Silakan coba lagi beberapa saat.'];
     }
 
-    // Create profile based on role
-    if ($role === 'alumni') {
-        $db->insert(
-            "INSERT INTO alumni (user_id, nama_lengkap, nisn, tahun_lulus, jurusan, no_hp, is_public) VALUES (?, ?, ?, ?, ?, ?, 0)",
-            [
-                $userId,
-                $data['nama_lengkap'] ?? '',
-                $data['nisn'] ?? null,
-                $data['tahun_lulus'] ?? date('Y'),
-                $data['jurusan'] ?? '',
-                $data['no_hp'] ?? null
-            ]
-        );
-    } elseif ($role === 'perusahaan') {
-        $db->insert(
-            "INSERT INTO perusahaan (user_id, nama_perusahaan, bidang_usaha, contact_person, no_telp, email) VALUES (?, ?, ?, ?, ?, ?)",
-            [
-                $userId,
-                $data['nama_perusahaan'] ?? '',
-                $data['bidang_usaha'] ?? '',
-                $data['contact_person'] ?? '',
-                $data['no_telp'] ?? null,
-                $email
-            ]
-        );
-    }
-
+    $registrationLabel = $role === 'alumni' ? 'alumni' : 'mitra BKK';
+    $moderationPath = $role === 'alumni' ? '/admin/alumni?status=pending' : '/admin/perusahaan?status=pending';
     // Notify admin (create notification)
     try {
         $adminUsers = $db->select("SELECT id FROM users WHERE role = 'admin'");
         foreach ($adminUsers as $admin) {
             createNotification(
                 $admin['id'],
-                "Pendaftaran {$role} baru",
-                "Pengguna baru ({$email}) mendaftar sebagai {$role}. Silakan review dan setujui akun.",
+                "Pendaftaran {$registrationLabel} baru",
+                "Pendaftaran {$registrationLabel} dari {$email} menunggu verifikasi.",
                 'info',
-                base_url('/admin/alumni')
+                base_url($moderationPath)
             );
         }
     } catch (Exception $e) {

@@ -39,6 +39,7 @@ $routes = [
     '/forgot-password' => ['file' => __DIR__ . '/pages/public/forgot_password.php', 'title' => 'Lupa Password'],
     '/reset-password' => ['file' => __DIR__ . '/pages/public/reset_password.php', 'title' => 'Reset Password'],
     '/register' => ['file' => __DIR__ . '/pages/public/register.php', 'title' => 'Pendaftaran Alumni'],
+    '/daftar-mitra' => ['file' => __DIR__ . '/pages/public/register.php', 'title' => 'Pendaftaran Mitra BKK'],
     '/lowongan' => ['file' => __DIR__ . '/pages/public/lowongan.php', 'title' => 'Lowongan Kerja'],
     '/lowongan/lamar' => ['file' => __DIR__ . '/pages/public/lamar.php', 'title' => 'Lamar Lowongan', 'role' => 'alumni'],
     '/lamaran-action' => ['file' => __DIR__ . '/pages/public/lamaran_action.php', 'title' => 'Kirim Lamaran', 'role' => 'alumni'],

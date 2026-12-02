@@ -1,0 +1,312 @@
+:root {
+    color-scheme: light;
+    font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+    color: #102451;
+    background: #edf3fd;
+    font-synthesis: none;
+    --registration-blue: #154dca;
+    --registration-muted: #465b78;
+    --registration-error: #9c2440;
+}
+
+* { box-sizing: border-box; }
+
+body {
+    min-height: 100vh;
+    margin: 0;
+    background: radial-gradient(ellipse at 0% 10%, #fff 0%, transparent 65%), #edf3fd;
+}
+
+h1, h2, p { margin-block: 0; }
+a { color: var(--registration-blue); text-underline-offset: .2em; }
+a:hover { text-decoration-thickness: 2px; }
+
+:focus-visible,
+.registration-errors:focus {
+    outline: 3px solid #215ed2;
+    outline-offset: 3px;
+}
+
+.registration-header {
+    background: #fff;
+    border-bottom: 1px solid #dce5f3;
+}
+
+.registration-bar {
+    width: min(100% - 3rem, 71rem);
+    min-height: 4.5rem;
+    margin-inline: auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+}
+
+.registration-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: .75rem;
+    text-decoration: none;
+    color: inherit;
+    line-height: 1.35;
+}
+
+.registration-brand img {
+    width: 2.375rem;
+    height: 2.5rem;
+    object-fit: contain;
+}
+
+.registration-brand small {
+    display: block;
+    color: var(--registration-muted);
+    font-size: .75rem;
+}
+
+.registration-login,
+.registration-back {
+    display: inline-flex;
+    align-items: center;
+    gap: .5rem;
+    min-height: 3rem;
+    font-size: .875rem;
+    font-weight: 750;
+    text-decoration: none;
+}
+
+.registration-login {
+    flex-shrink: 0;
+    padding-inline: .9375rem;
+    border: 1px solid #b8c9e4;
+    border-radius: .6875rem;
+}
+
+.registration-login:hover { background: #edf3ff; }
+.registration-back:hover { text-decoration: underline; }
+
+.registration-layout {
+    width: min(100% - 3rem, 71rem);
+    margin-inline: auto;
+    padding-block: clamp(2rem, 5vw, 4rem) 4rem;
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    grid-template-rows: auto 1fr;
+    grid-template-areas: "intro form" "guide form";
+    gap: 2rem clamp(2rem, 5.5vw, 5.5rem);
+    align-items: start;
+}
+
+.registration-intro { grid-area: intro; }
+
+.registration-intro h1 {
+    margin-block: .55rem .8rem;
+    font-size: clamp(2.125rem, 4.5vw, 3.75rem);
+    line-height: 1.08;
+    letter-spacing: -.06em;
+    font-weight: 800;
+}
+
+.registration-intro p,
+.registration-guide ol {
+    color: var(--registration-muted);
+    line-height: 1.65;
+}
+
+.registration-intro p { font-size: 1rem; }
+
+.registration-guide {
+    grid-area: guide;
+    padding-top: 1.125rem;
+    border-top: 1px solid #c7d6eb;
+}
+
+.registration-guide h2 {
+    font-size: 1.125rem;
+    letter-spacing: -.025em;
+}
+
+.registration-guide ol {
+    margin-block: .75rem 1.5rem;
+    padding-inline-start: 1.3rem;
+    font-size: .9375rem;
+}
+
+.registration-guide li + li { margin-top: .5rem; }
+
+.registration-guide li::marker {
+    color: var(--registration-blue);
+    font-weight: 800;
+}
+
+.registration-photo {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-height: 16.5rem;
+    aspect-ratio: 16 / 10;
+    object-fit: cover;
+    object-position: center 55%;
+    border-radius: 1rem;
+    background: #dfe8f8;
+}
+
+.registration-card {
+    grid-area: form;
+    min-width: 0;
+    padding: clamp(1.25rem, 4vw, 2.625rem);
+    border: 1px solid #d5e1f3;
+    border-radius: 1.375rem;
+    background: #fff;
+    box-shadow: 0 1rem 3rem -1.5rem rgb(24 61 135 / 27%);
+}
+
+.registration-card fieldset {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+}
+
+.registration-card fieldset + fieldset { margin-top: 1.75rem; }
+
+.registration-card legend {
+    width: 100%;
+    padding: 0 0 .7rem;
+    font-size: 1.25rem;
+    font-weight: 800;
+    letter-spacing: -.028em;
+    border-bottom: 1px solid #dce5f3;
+}
+
+.registration-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .875rem 1rem;
+    padding-top: .875rem;
+}
+
+.registration-wide { grid-column: 1 / -1; }
+
+.registration-field {
+    display: flex;
+    flex-direction: column;
+    gap: .3rem;
+    min-width: 0;
+}
+
+.registration-field label {
+    font-size: .875rem;
+    line-height: 1.4;
+    font-weight: 750;
+}
+
+.registration-field label span {
+    color: var(--registration-muted);
+    font-weight: 500;
+}
+
+.registration-input { min-width: 0; }
+
+.registration-field input,
+.registration-field select {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    min-height: 3rem;
+    padding: .625rem .75rem;
+    border: 1px solid #8295b0;
+    border-radius: .625rem;
+    background: #fff;
+    color: inherit;
+    font: inherit;
+    font-size: 1rem;
+}
+
+.registration-field [aria-invalid="true"] {
+    border-color: var(--registration-error);
+    background: #fff9fa;
+}
+
+.registration-hint,
+.registration-field-error {
+    font-size: .8125rem;
+    line-height: 1.4;
+    color: var(--registration-muted);
+}
+
+.registration-hint a {
+    display: inline-block;
+    margin-block: .125rem;
+    padding-block: .2rem;
+}
+
+.registration-field-error { color: var(--registration-error); }
+
+.registration-password {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: .5rem;
+}
+
+.registration-password:has(button[hidden]) { grid-template-columns: 1fr; }
+
+.registration-password-toggle,
+.registration-submit {
+    min-height: 3rem;
+    padding-inline: .75rem;
+    border: 1px solid #bacbe6;
+    border-radius: .625rem;
+    background: #f4f8ff;
+    color: var(--registration-blue);
+    font: inherit;
+    font-size: .875rem;
+    font-weight: 750;
+    cursor: pointer;
+}
+
+.registration-password-toggle:hover,
+.registration-password-toggle[aria-pressed="true"] { background: #e3edff; }
+
+.registration-submit {
+    width: 100%;
+    margin-top: 1.5rem;
+    border: 0;
+    background: var(--registration-blue);
+    color: #fff;
+    font-size: .9375rem;
+}
+
+.registration-submit:hover { background: #103c9f; }
+
+.registration-errors {
+    margin-bottom: 1.375rem;
+    padding: .85rem 1rem;
+    border: 1px solid #eac0c9;
+    border-radius: .625rem;
+    background: #fff4f5;
+    color: var(--registration-error);
+    font-size: .875rem;
+}
+
+.registration-errors h2 { font-size: 1rem; }
+.registration-errors ul { margin: .35rem 0 0; padding-inline-start: 1.25rem; }
+.registration-errors a { color: inherit; }
+
+@media (max-width: 950px) {
+    .registration-fields { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 760px) {
+    .registration-bar,
+    .registration-layout { width: min(100% - 2rem, 34rem); }
+
+    .registration-layout {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: auto;
+        grid-template-areas: "intro" "form" "guide";
+        gap: 1.375rem;
+        padding-block: .875rem 2.5rem;
+    }
+
+    .registration-photo { display: none; }
+}
