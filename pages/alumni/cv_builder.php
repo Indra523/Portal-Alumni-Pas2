@@ -28,7 +28,7 @@ $db->query("
 $alumni = getUserProfile($userId, 'alumni');
 if (!$alumni) {
     setFlash('error', 'Profil alumni tidak ditemukan. Silakan lengkapi profil terlebih dahulu.');
-    redirect(base_url('pages/alumni/dashboard.php'));
+    redirect(base_url('/alumni/dashboard'));
 }
 
 // Fetch existing CV data

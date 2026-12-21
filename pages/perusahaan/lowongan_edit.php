@@ -13,7 +13,7 @@ $userId = getUserId();
 $company = $db->selectOne("SELECT * FROM perusahaan WHERE user_id = ?", [$userId]);
 if (!$company) {
     setFlash('error', 'Silakan lengkapi profil perusahaan Anda terlebih dahulu.');
-    redirect(base_url('pages/perusahaan/profil.php'));
+    redirect(base_url('/perusahaan/profil'));
 }
 
 // Get job ID from query string
@@ -21,7 +21,7 @@ $lowonganId = filter_var($_GET['id'] ?? '', FILTER_VALIDATE_INT);
 
 if (!$lowonganId) {
     setFlash('error', 'ID lowongan tidak valid.');
-    redirect(base_url('pages/perusahaan/lowongan.php'));
+    redirect(base_url('/perusahaan/lowongan'));
 }
 
 // Fetch job detail & verify ownership
@@ -29,7 +29,7 @@ $lowongan = $db->selectOne("SELECT * FROM lowongan WHERE id = ? AND perusahaan_i
 
 if (!$lowongan) {
     setFlash('error', 'Lowongan tidak ditemukan atau Anda tidak memiliki akses.');
-    redirect(base_url('pages/perusahaan/lowongan.php'));
+    redirect(base_url('/perusahaan/lowongan'));
 }
 
 $tipeKerjaOptions = [
@@ -111,7 +111,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         ]);
 
         setFlash('success', 'Lowongan berhasil diperbarui!');
-        redirect(base_url('pages/perusahaan/lowongan.php'));
+        redirect(base_url('/perusahaan/lowongan'));
     }
 }
 
@@ -128,7 +128,7 @@ require_once __DIR__ . '/../../templates/sidebar.php';
 <!-- Header back button -->
 <div class="flex items-center justify-between mb-6">
     <h2 class="text-2xl font-bold text-gray-800">Edit Lowongan</h2>
-    <a href="<?= base_url('pages/perusahaan/lowongan.php') ?>" class="px-4 py-2 border border-gray-300 rounded-lg text-sm font-semibold hover:bg-gray-50 transition flex items-center gap-2">
+    <a href="<?= base_url('/perusahaan/lowongan') ?>" class="px-4 py-2 border border-gray-300 rounded-lg text-sm font-semibold hover:bg-gray-50 transition flex items-center gap-2">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/>
         </svg>
@@ -228,7 +228,7 @@ require_once __DIR__ . '/../../templates/sidebar.php';
         </div>
 
         <div class="border-t border-gray-150 pt-6 flex justify-end gap-3">
-            <a href="<?= base_url('pages/perusahaan/lowongan.php') ?>" class="px-5 py-2.5 border border-gray-300 rounded-lg text-sm font-semibold hover:bg-gray-50 transition">
+            <a href="<?= base_url('/perusahaan/lowongan') ?>" class="px-5 py-2.5 border border-gray-300 rounded-lg text-sm font-semibold hover:bg-gray-50 transition">
                 Batal
             </a>
             <button type="submit" class="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold transition flex items-center gap-1">

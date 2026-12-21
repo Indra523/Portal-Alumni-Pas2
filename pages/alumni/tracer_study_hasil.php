@@ -20,7 +20,7 @@ $tracerStudy = $db->selectOne(
 
 if (!$tracerStudy) {
     setFlash('error', 'Anda belum mengisi tracer study.');
-    header('Location: ' . base_url('pages/alumni/tracer_study.php'));
+    header('Location: ' . base_url('/alumni/tracer-study'));
     exit;
 }
 
@@ -52,7 +52,7 @@ require_once __DIR__ . '/../../templates/sidebar.php';
 <div class="flex items-center justify-between mb-6 no-print">
     <h2 class="text-2xl font-bold text-gray-800">Hasil Kuesioner</h2>
     <div class="flex items-center gap-3">
-        <a href="<?= base_url('pages/alumni/tracer_study.php') ?>" class="px-4 py-2 bg-yellow-500 hover:bg-yellow-600 text-white rounded-lg text-sm font-semibold transition">
+        <a href="<?= base_url('/alumni/tracer-study') ?>" class="px-4 py-2 bg-yellow-500 hover:bg-yellow-600 text-white rounded-lg text-sm font-semibold transition">
             Edit Data
         </a>
         <button onclick="window.print()" class="px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-lg text-sm font-semibold transition flex items-center gap-2">

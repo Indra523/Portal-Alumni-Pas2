@@ -7,6 +7,7 @@
  */
 
 require_once __DIR__ . '/../../config/database.php';
+require_once __DIR__ . '/../../lib/comments.php';
 $db = db();
 
 // Get job ID
@@ -50,6 +51,11 @@ $pageTitle = e($job['judul']);
 $isOpen = (bool) $job['is_open'];
 $canApply = isLoggedIn() && getUserRole() === 'alumni';
 $isLoggedInUser = isLoggedIn();
+$commentTargetType = 'lowongan';
+$commentTargetId = (int) $jobId;
+$commentReturnUrl = '/lowongan/detail?id=' . (int) $jobId . '#komentar';
+$commentState = handleCommentRequest($commentTargetType, $commentTargetId, $commentReturnUrl, $job['judul']);
+$commentsData = fetchComments($commentTargetType, $commentTargetId, isAdmin());
 ?>
 <?php require_once __DIR__ . '/../../templates/header.php'; ?>
 
@@ -94,7 +100,7 @@ $isLoggedInUser = isLoggedIn();
                             <div class="flex-1 min-w-0">
                                 <h1 class="text-2xl font-bold text-gray-900 mb-2"><?= e($job['judul']) ?></h1>
                                 <p class="text-lg text-gray-600 mb-3">
-                                    <?= e($job['nama_perusahaan'] ?? 'SMK Pasundan 2') ?>
+                                    <?= e($job['nama_perusahaan'] ?? 'BKK SMK Pasundan 2 Bandung') ?>
                                 </p>
 
                                 <div class="flex flex-wrap gap-2">
@@ -222,8 +228,14 @@ $isLoggedInUser = isLoggedIn();
                     <div class="prose prose-gray max-w-none text-gray-600">
                         <?= nl2br(e($job['benefit'])) ?>
                     </div>
+                    <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+                    <?php require __DIR__ . '/../../templates/comments_section.php'; ?>
                 </div>
+            </div>
                 <?php endif; ?>
+                <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+                    <?php require __DIR__ . '/../../templates/comments_section.php'; ?>
+                </div>
             </div>
 
             <!-- Sidebar -->
@@ -276,7 +288,7 @@ $isLoggedInUser = isLoggedIn();
                                 <?php endif; ?>
                             </div>
                             <div>
-                                <div class="font-semibold text-gray-900"><?= e($job['nama_perusahaan'] ?? 'SMK Pasundan 2') ?></div>
+                                <div class="font-semibold text-gray-900"><?= e($job['nama_perusahaan'] ?? 'BKK SMK Pasundan 2 Bandung') ?></div>
                                 <div class="text-xs text-gray-500">Perusahaan</div>
                             </div>
                         </div>
@@ -347,7 +359,7 @@ $isLoggedInUser = isLoggedIn();
                                 <h3 class="font-semibold text-gray-900 line-clamp-1 group-hover:text-primary transition-colors">
                                     <?= e($related['judul']) ?>
                                 </h3>
-                                <p class="text-sm text-gray-500"><?= e($related['nama_perusahaan'] ?? 'SMK Pasundan 2') ?></p>
+                                <p class="text-sm text-gray-500"><?= e($related['nama_perusahaan'] ?? 'BKK SMK Pasundan 2 Bandung') ?></p>
                             </div>
                         </div>
                         <div class="flex items-center justify-between text-sm">
@@ -366,7 +378,7 @@ $isLoggedInUser = isLoggedIn();
 
 <script>
 function shareToWhatsApp() {
-    const text = encodeURIComponent('<?= e($job['judul']) ?> - <?= e($job['nama_perusahaan'] ?? 'SMK Pasundan 2') ?>\n\nLihat lowongan: ' + window.location.href);
+    const text = encodeURIComponent('<?= e($job['judul']) ?> - <?= e($job['nama_perusahaan'] ?? 'BKK SMK Pasundan 2 Bandung') ?>\n\nLihat lowongan: ' + window.location.href);
     window.open('https://wa.me/?text=' + text, '_blank');
 }
 

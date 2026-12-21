@@ -59,12 +59,11 @@ return [
 
     // Jurusan Options
     'jurusans' => [
-        'Teknik Komputer dan Jaringan (TKJ)',
-        'Multimedia (MM)',
-        'Akuntansi dan Keuangan Lembaga (AKL)',
-        'Otomatisasi dan Tata Kelola Perkantoran (OTKP)',
-        'Bisnis Daring dan Pemasaran (BDP)',
-        'Perhotelan dan Jasa Pariwisata (Pariwisata)',
+        'Teknik Pemesinan (TM)',
+        'Teknik Audio Video (TAV)',
+        'Teknik Kendaraan Ringan Otomotif (TKRO)',
+        'Teknik Jaringan Komputer dan Telekomunikasi (TJKT)',
+        'Teknik Sepeda Motor (TSM)',
     ],
 
     // Gaji Range Options

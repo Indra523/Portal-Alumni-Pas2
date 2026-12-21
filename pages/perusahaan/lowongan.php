@@ -13,7 +13,7 @@ $userId = getUserId();
 $company = $db->selectOne("SELECT * FROM perusahaan WHERE user_id = ?", [$userId]);
 if (!$company) {
     setFlash('error', 'Silakan lengkapi profil perusahaan Anda terlebih dahulu.');
-    redirect(base_url('pages/perusahaan/profil.php'));
+    redirect(base_url('/perusahaan/profil'));
 }
 
 $companyId = $company['id'];
@@ -32,7 +32,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 [$newStatus, $jobId, $companyId]);
             setFlash('success', 'Status lowongan berhasil diperbarui.');
         }
-        redirect(base_url('pages/perusahaan/lowongan.php'));
+        redirect(base_url('/perusahaan/lowongan'));
     }
 
     // Delete job
@@ -46,7 +46,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $db->delete("DELETE FROM lowongan WHERE id = ? AND perusahaan_id = ?", [$jobId, $companyId]);
 
         setFlash('success', 'Lowongan berhasil dihapus.');
-        redirect(base_url('pages/perusahaan/lowongan.php'));
+        redirect(base_url('/perusahaan/lowongan'));
     }
 }
 
@@ -72,7 +72,7 @@ require_once __DIR__ . '/../../templates/sidebar.php';
 <!-- Header actions -->
 <div class="flex items-center justify-between mb-6">
     <h2 class="text-2xl font-bold text-gray-800">Kelola Lowongan</h2>
-    <a href="<?= base_url('pages/perusahaan/lowongan_tambah.php') ?>" class="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold transition flex items-center gap-2">
+    <a href="<?= base_url('/perusahaan/lowongan/tambah') ?>" class="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold transition flex items-center gap-2">
         <svg class="w-4.5 h-4.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
         </svg>
@@ -89,7 +89,7 @@ require_once __DIR__ . '/../../templates/sidebar.php';
             </svg>
             <h3 class="text-lg font-bold text-gray-700 mb-1">Belum ada lowongan</h3>
             <p class="text-gray-500 mb-6">Mulai buat postingan lowongan kerja pertama Anda untuk menarik minat alumni terbaik.</p>
-            <a href="<?= base_url('pages/perusahaan/lowongan_tambah.php') ?>" class="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold transition">
+            <a href="<?= base_url('/perusahaan/lowongan/tambah') ?>" class="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold transition">
                 Posting Lowongan Baru
             </a>
         </div>
@@ -144,7 +144,7 @@ require_once __DIR__ . '/../../templates/sidebar.php';
                                 <?= number_format($job['views'] ?? 0) ?>
                             </td>
                             <td class="px-6 py-4 text-center">
-                                <a href="<?= base_url('pages/perusahaan/lamaran.php?lowongan=' . $job['id']) ?>" class="inline-flex px-2.5 py-1 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-xs font-bold rounded-full transition">
+                                <a href="<?= base_url('/perusahaan/lamaran?lowongan=' . $job['id']) ?>" class="inline-flex px-2.5 py-1 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-xs font-bold rounded-full transition">
                                     <?= $job['pelamar_count'] ?> Pelamar
                                 </a>
                             </td>
@@ -156,7 +156,7 @@ require_once __DIR__ . '/../../templates/sidebar.php';
                             <td class="px-6 py-4 text-right">
                                 <div class="flex items-center justify-end gap-2">
                                     <!-- Edit button -->
-                                    <a href="<?= base_url('pages/perusahaan/lowongan_edit.php?id=' . $job['id']) ?>" class="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition" title="Edit">
+                                    <a href="<?= base_url('/perusahaan/lowongan/edit?id=' . $job['id']) ?>" class="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition" title="Edit">
                                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
                                         </svg>

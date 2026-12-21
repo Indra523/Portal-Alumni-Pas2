@@ -85,7 +85,7 @@ $logoUrl = base_url('/assets/img/logo-smk-pasundan-2.png');
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap">
-    <link rel="stylesheet" href="<?= e(base_url('/assets/css/login.css?v=1')) ?>">
+    <link rel="stylesheet" href="<?= e(base_url('/assets/css/login.css?v=2')) ?>">
     <script defer src="<?= e(base_url('/assets/js/login.js?v=1')) ?>"></script>
 </head>
 <body>
@@ -149,6 +149,19 @@ $logoUrl = base_url('/assets/img/logo-smk-pasundan-2.png');
 
                 <button class="login-submit" type="submit">Masuk</button>
             </form>
+
+            <footer class="login-links">
+                <div class="login-links-row">
+                    <a href="<?= e(base_url('/forgot-password')) ?>">Lupa kata sandi?</a>
+                    <a href="<?= e(base_url('/')) ?>">← Kembali ke Beranda</a>
+                </div>
+                <p class="login-register-prompt">
+                    Belum punya akun?
+                    <a href="<?= e(base_url('/register')) ?>">Daftar Alumni</a>
+                    <span aria-hidden="true">·</span>
+                    <a href="<?= e(base_url('/daftar-mitra')) ?>">Daftar Mitra BKK</a>
+                </p>
+            </footer>
         </section>
     </main>
 </body>

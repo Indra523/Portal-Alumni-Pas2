@@ -7,7 +7,8 @@
  */
 
 header('Content-Type: application/json; charset=utf-8');
-header('Access-Control-Allow-Origin: *');
+$apiCfg = require __DIR__ . '/../config/config.php';
+header('Access-Control-Allow-Origin: ' . rtrim($apiCfg['app_url'] ?? 'http://172.16.0.190', '/'));
 header('Access-Control-Allow-Methods: GET, OPTIONS');
 header('Access-Control-Allow-Headers: Content-Type');
 
@@ -20,6 +21,7 @@ require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../config/session.php';
 require_once __DIR__ . '/../lib/functions.php';
+require_once __DIR__ . '/../lib/validation.php';
 
 $db = db();
 

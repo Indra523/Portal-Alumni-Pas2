@@ -44,7 +44,7 @@ $salaryInMillions = static fn (float $amount): string =>
                     <?php foreach ($recentJobs as $job): ?>
                         <?php
                         $jobId = (int) $job['id'];
-                        $companyName = trim((string) ($job['nama_perusahaan'] ?? '')) ?: 'Mitra BKK Pasundan 2';
+                        $companyName = trim((string) ($job['nama_perusahaan'] ?? '')) ?: 'BKK SMK Pasundan 2 Bandung';
                         $logo = (string) ($job['company_logo'] ?? '');
                         $hasLogo = preg_match('/\A[a-zA-Z0-9][a-zA-Z0-9._-]*\.(?:png|jpe?g|webp|gif)\z/i', $logo)
                             && is_file(__DIR__ . '/../uploads/companies/' . $logo);

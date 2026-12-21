@@ -14,7 +14,7 @@ $userId = getUserId();
 $company = $db->selectOne("SELECT * FROM perusahaan WHERE user_id = ?", [$userId]);
 if (!$company) {
     setFlash('error', 'Silakan lengkapi profil perusahaan Anda terlebih dahulu.');
-    redirect(base_url('pages/perusahaan/profil.php'));
+    redirect(base_url('/perusahaan/profil'));
 }
 
 $companyId = $company['id'];
@@ -142,7 +142,7 @@ require_once __DIR__ . '/../../templates/sidebar.php';
             Aksi Cepat
         </h3>
         <div class="space-y-3">
-            <a href="<?= base_url('pages/perusahaan/lowongan_tambah.php') ?>" class="flex items-center gap-3 p-3 rounded-lg bg-blue-50 hover:bg-blue-100 transition-colors group">
+            <a href="<?= base_url('/perusahaan/lowongan/tambah') ?>" class="flex items-center gap-3 p-3 rounded-lg bg-blue-50 hover:bg-blue-100 transition-colors group">
                 <div class="w-10 h-10 bg-blue-600 rounded-lg flex items-center justify-center">
                     <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path>
@@ -153,7 +153,7 @@ require_once __DIR__ . '/../../templates/sidebar.php';
                     <p class="text-xs text-gray-500">Tambahkan posisi baru</p>
                 </div>
             </a>
-            <a href="<?= base_url('pages/perusahaan/lamaran.php') ?>" class="flex items-center gap-3 p-3 rounded-lg bg-purple-50 hover:bg-purple-100 transition-colors group">
+            <a href="<?= base_url('/perusahaan/lamaran') ?>" class="flex items-center gap-3 p-3 rounded-lg bg-purple-50 hover:bg-purple-100 transition-colors group">
                 <div class="w-10 h-10 bg-purple-600 rounded-lg flex items-center justify-center">
                     <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"></path>
@@ -164,7 +164,7 @@ require_once __DIR__ . '/../../templates/sidebar.php';
                     <p class="text-xs text-gray-500">Lihat & proses pelamar</p>
                 </div>
             </a>
-            <a href="<?= base_url('pages/perusahaan/profil.php') ?>" class="flex items-center gap-3 p-3 rounded-lg bg-green-50 hover:bg-green-100 transition-colors group">
+            <a href="<?= base_url('/perusahaan/profil') ?>" class="flex items-center gap-3 p-3 rounded-lg bg-green-50 hover:bg-green-100 transition-colors group">
                 <div class="w-10 h-10 bg-green-600 rounded-lg flex items-center justify-center">
                     <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path>
@@ -188,7 +188,7 @@ require_once __DIR__ . '/../../templates/sidebar.php';
                 </svg>
                 Lamaran Terbaru
             </h3>
-            <a href="<?= base_url('pages/perusahaan/lamaran.php') ?>" class="text-sm text-blue-600 hover:text-blue-700 font-medium">Lihat Semua</a>
+            <a href="<?= base_url('/perusahaan/lamaran') ?>" class="text-sm text-blue-600 hover:text-blue-700 font-medium">Lihat Semua</a>
         </div>
 
         <?php if (empty($recentApplications)): ?>
@@ -197,7 +197,7 @@ require_once __DIR__ . '/../../templates/sidebar.php';
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
                 </svg>
                 <p class="text-gray-500">Belum ada lamaran masuk</p>
-                <a href="<?= base_url('pages/perusahaan/lowongan_tambah.php') ?>" class="inline-block mt-3 text-sm text-blue-600 hover:text-blue-700">Posting lowongan pertama Anda</a>
+                <a href="<?= base_url('/perusahaan/lowongan/tambah') ?>" class="inline-block mt-3 text-sm text-blue-600 hover:text-blue-700">Posting lowongan pertama Anda</a>
             </div>
         <?php else: ?>
             <div class="overflow-x-auto">
@@ -214,7 +214,7 @@ require_once __DIR__ . '/../../templates/sidebar.php';
                         <?php foreach ($recentApplications as $app): ?>
                             <tr class="hover:bg-gray-50">
                                 <td class="py-3 pr-4">
-                                    <a href="<?= base_url('pages/perusahaan/lamaran.php?id=' . $app['lowongan_id']) ?>" class="font-medium text-gray-800 hover:text-blue-600">
+                                    <a href="<?= base_url('/perusahaan/lamaran?lowongan=' . $app['lowongan_id']) ?>" class="font-medium text-gray-800 hover:text-blue-600">
                                         <?= e($app['nama_lengkap']) ?>
                                     </a>
                                 </td>

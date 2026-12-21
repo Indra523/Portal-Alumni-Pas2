@@ -3,6 +3,7 @@
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../lib/news.php';
 require_once __DIR__ . '/../../lib/news_content.php';
+require_once __DIR__ . '/../../lib/comments.php';
 
 $db = db();
 $slug = trim((string) filter_input(INPUT_GET, 'slug'));
@@ -33,6 +34,11 @@ $related = $category !== '' && !$preview ? $db->select(
     [$category, $news['id']]
 ) : [];
 $shareUrl = newsArticleUrl($news['slug']);
+$commentTargetType = 'berita';
+$commentTargetId = (int) $news['id'];
+$commentReturnUrl = '/berita/detail?slug=' . rawurlencode($news['slug']) . '#komentar';
+$commentState = $preview ? ['error' => null, 'old_isi' => '', 'old_parent_id' => 0] : handleCommentRequest($commentTargetType, $commentTargetId, $commentReturnUrl, $news['judul']);
+$commentsData = $preview ? ['items' => [], 'visible_count' => 0, 'total_count' => 0] : fetchComments($commentTargetType, $commentTargetId, isAdmin());
 
 require_once __DIR__ . '/../../templates/header.php';
 ?>
@@ -76,6 +82,10 @@ require_once __DIR__ . '/../../templates/header.php';
                 </nav>
             <?php endif; ?>
         </article>
+
+        <?php if (!$preview): ?>
+            <?php require __DIR__ . '/../../templates/comments_section.php'; ?>
+        <?php endif; ?>
 
         <?php if ($related): ?>
             <section class="news-related" aria-labelledby="news-related-title">

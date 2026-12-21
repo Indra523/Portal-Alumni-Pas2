@@ -149,7 +149,7 @@ require_once __DIR__ . '/../../templates/sidebar.php';
                     <?php foreach ($lowongan as $l): ?>
                     <tr class="hover:bg-gray-50">
                         <td class="px-6 py-4 font-medium text-gray-900"><?= e($l['judul']) ?></td>
-                        <td class="px-6 py-4 text-gray-600"><?= e($l['nama_perusahaan'] ?? 'SMK Pasundan 2') ?></td>
+                        <td class="px-6 py-4 text-gray-600"><?= e($l['nama_perusahaan'] ?? 'BKK SMK Pasundan 2 Bandung') ?></td>
                         <td class="px-6 py-4 text-gray-600"><?= e($l['lokasi'] ?? '-') ?></td>
                         <td class="px-6 py-4">
                             <?php

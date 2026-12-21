@@ -64,7 +64,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         setFlash('success', 'Profil perusahaan berhasil diperbarui.');
-        header('Location: ' . base_url('pages/perusahaan/profil.php'));
+        header('Location: ' . base_url('/perusahaan/profil'));
         exit;
     }
 }

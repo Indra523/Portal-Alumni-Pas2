@@ -108,7 +108,7 @@ require_once __DIR__ . '/../../templates/sidebar.php';
                                     <?= e($row['lowongan_judul']) ?>
                                 </a>
                             </td>
-                            <td class="px-6 py-4 text-gray-600"><?= e($row['nama_perusahaan'] ?? 'BKK SMK Pasundan 2') ?></td>
+                            <td class="px-6 py-4 text-gray-600"><?= e($row['nama_perusahaan'] ?? 'BKK SMK Pasundan 2 Bandung') ?></td>
                             <td class="px-6 py-4 text-gray-600"><?= format_date($row['created_at']) ?></td>
                             <td class="px-6 py-4"><?= statusBadge($row['status']) ?></td>
                             <td class="px-6 py-4 text-center">
@@ -140,7 +140,7 @@ require_once __DIR__ . '/../../templates/sidebar.php';
                                             </div>
                                             <div>
                                                 <label class="text-xs text-gray-400 uppercase font-semibold">Perusahaan</label>
-                                                <p class="text-gray-800"><?= e($row['nama_perusahaan'] ?? 'BKK SMK Pasundan 2') ?></p>
+                                                <p class="text-gray-800"><?= e($row['nama_perusahaan'] ?? 'BKK SMK Pasundan 2 Bandung') ?></p>
                                             </div>
                                             <div>
                                                 <label class="text-xs text-gray-400 uppercase font-semibold">Tanggal Lamar</label>

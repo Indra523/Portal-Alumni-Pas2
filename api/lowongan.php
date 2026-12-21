@@ -7,9 +7,10 @@
  */
 
 header('Content-Type: application/json; charset=utf-8');
-header('Access-Control-Allow-Origin: *');
+$apiCfg = require __DIR__ . '/../config/config.php';
+header('Access-Control-Allow-Origin: ' . rtrim($apiCfg['app_url'] ?? 'http://172.16.0.190', '/'));
 header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
-header('Access-Control-Allow-Headers: Content-Type, X-Requested-With');
+header('Access-Control-Allow-Headers: Content-Type, X-Requested-With, X-CSRF-TOKEN');
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     http_response_code(200);
@@ -19,7 +20,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
 require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../config/session.php';
+require_once __DIR__ . '/../config/csrf.php';
 require_once __DIR__ . '/../lib/functions.php';
+require_once __DIR__ . '/../lib/validation.php';
+require_once __DIR__ . '/../lib/auth.php';
 
 $db = db();
 $method = $_SERVER['REQUEST_METHOD'];
@@ -54,7 +58,7 @@ try {
 
             $jobs = $db->select(
                 "SELECT l.*,
-                        CASE WHEN l.perusahaan_id IS NOT NULL THEN p.nama_perusahaan ELSE 'SMK Pasundan 2' END as perusahaan_nama
+                        CASE WHEN l.perusahaan_id IS NOT NULL THEN p.nama_perusahaan ELSE 'BKK SMK Pasundan 2 Bandung' END as perusahaan_nama
                  FROM lowongan l
                  LEFT JOIN perusahaan p ON p.id = l.perusahaan_id
                  {$where}
@@ -81,7 +85,11 @@ try {
                 jsonResponse(['success' => false, 'message' => 'Unauthorized'], 401);
             }
 
-            $input = json_decode(file_get_contents('php://input'), true);
+            $input = json_decode(file_get_contents('php://input'), true) ?: [];
+            $csrf = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? ($input['csrf_token'] ?? $_POST['csrf_token'] ?? null);
+            if (!validateCSRFToken(is_string($csrf) ? $csrf : null)) {
+                jsonResponse(['success' => false, 'message' => 'Token keamanan tidak valid'], 403);
+            }
 
             $lowongan_id = (int) ($input['lowongan_id'] ?? 0);
             $surat_lamaran = sanitize_input($input['surat_lamaran'] ?? '');
@@ -133,5 +141,6 @@ try {
             jsonResponse(['success' => false, 'message' => 'Method not allowed'], 405);
     }
 } catch (Exception $e) {
-    jsonResponse(['success' => false, 'message' => 'Server error: ' . $e->getMessage()], 500);
+    error_log('API lowongan error: ' . $e->getMessage());
+    jsonResponse(['success' => false, 'message' => 'Server error'], 500);
 }

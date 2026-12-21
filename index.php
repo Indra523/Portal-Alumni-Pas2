@@ -91,6 +91,7 @@ $routes = [
     '/admin/tentang' => ['file' => __DIR__ . '/pages/admin/tentang.php', 'title' => 'Kelola Halaman Tentang', 'role' => 'admin'],
     '/admin/berita/tambah' => ['file' => __DIR__ . '/pages/admin/berita_tambah.php', 'title' => 'Tambah Berita', 'role' => 'admin'],
     '/admin/berita/edit' => ['file' => __DIR__ . '/pages/admin/berita_edit.php', 'title' => 'Edit Berita', 'role' => 'admin'],
+    '/admin/komentar' => ['file' => __DIR__ . '/pages/admin/komentar.php', 'title' => 'Kelola Komentar', 'role' => 'admin'],
     '/admin/laporan' => ['file' => __DIR__ . '/pages/admin/laporan.php', 'title' => 'Laporan', 'role' => 'admin'],
     '/admin/pengguna' => ['file' => __DIR__ . '/pages/admin/pengguna.php', 'title' => 'Kelola Pengguna', 'role' => 'admin'],
     '/admin/notifikasi' => ['file' => __DIR__ . '/pages/admin/notifikasi.php', 'title' => 'Notifikasi', 'role' => 'admin'],

@@ -22,6 +22,8 @@ $activityNames = [
     'Membuat berita' => 'Berita ditambahkan',
     'Mengedit berita' => 'Berita diperbarui',
     'Terbitkan halaman Tentang' => 'Halaman Tentang diterbitkan',
+    'Komentar baru' => 'Komentar baru dikirim',
+    'Kelola komentar' => 'Moderasi komentar',
 ];
 $activityColumns = "
     SELECT l.aktivitas, l.detail, l.created_at,

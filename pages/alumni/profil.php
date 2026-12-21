@@ -103,7 +103,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ]);
 
             // Update session name if changed
-            $_SESSION['user_name'] = $nama_lengkap;
+            updateSessionName($nama_lengkap);
 
             logActivity($userId, 'Update Profil', 'Memperbarui biodata pribadi');
             setFlash('success', 'Biodata pribadi berhasil diperbarui!');
