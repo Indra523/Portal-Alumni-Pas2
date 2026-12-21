@@ -123,13 +123,17 @@ $activeMainPath = match ($mainNavPath) {
         <link rel="stylesheet" href="<?= e(base_url('/assets/css/admin-notifications.css?v=1')) ?>">
         <script defer src="<?= e(base_url('/assets/js/admin-notifications.js?v=1')) ?>"></script>
     <?php endif; ?>
-    <?php if (in_array($mainNavPath, ['/admin/alumni', '/admin/alumni/detail', '/admin/alumni/tambah', '/admin/alumni/edit', '/admin/perusahaan', '/admin/perusahaan/detail', '/admin/perusahaan/tambah', '/admin/perusahaan/edit', '/admin/lowongan', '/admin/lowongan/tambah', '/admin/lowongan/edit', '/admin/lamaran', '/admin/lamaran/detail', '/perusahaan/lamaran', '/perusahaan/lamaran/detail', '/admin/tracer-study', '/admin/tracer-study/detail', '/admin/dokumen', '/admin/dokumen/detail'], true)): ?>
+    <?php if (in_array($mainNavPath, ['/kiprah-alumni', '/kiprah-alumni/detail'], true)): ?>
+        <link rel="stylesheet" href="<?= e(base_url('/assets/css/kiprah.css?v=1')) ?>">
+        <script defer src="<?= e(base_url('/assets/js/kiprah.js?v=2')) ?>"></script>
+    <?php endif; ?>
+    <?php if (in_array($mainNavPath, ['/admin/alumni', '/admin/alumni/detail', '/admin/alumni/tambah', '/admin/alumni/edit', '/admin/perusahaan', '/admin/perusahaan/detail', '/admin/perusahaan/tambah', '/admin/perusahaan/edit', '/admin/lowongan', '/admin/lowongan/tambah', '/admin/lowongan/edit', '/admin/lamaran', '/admin/lamaran/detail', '/perusahaan/lamaran', '/perusahaan/lamaran/detail', '/admin/tracer-study', '/admin/tracer-study/detail', '/admin/dokumen', '/admin/dokumen/detail', '/admin/kiprah-alumni'], true)): ?>
         <link rel="stylesheet" href="<?= e(base_url('/assets/css/admin-alumni.css?v=9')) ?>">
     <?php endif; ?>
     <?php if (in_array($mainNavPath, ['/admin/tracer-study', '/admin/tracer-study/detail', '/admin/dokumen', '/admin/dokumen/detail'], true)): ?>
         <link rel="stylesheet" href="<?= e(base_url('/assets/css/admin-tracer.css?v=4')) ?>">
     <?php endif; ?>
-    <?php if (in_array($mainNavPath, ['/admin/alumni/tambah', '/admin/alumni/edit', '/admin/perusahaan/tambah', '/admin/perusahaan/edit', '/admin/lowongan/tambah', '/admin/lowongan/edit'], true)): ?>
+    <?php if (in_array($mainNavPath, ['/admin/alumni/tambah', '/admin/alumni/edit', '/admin/perusahaan/tambah', '/admin/perusahaan/edit', '/admin/lowongan/tambah', '/admin/lowongan/edit', '/admin/kiprah-alumni'], true)): ?>
         <script defer src="<?= e(base_url('/assets/js/admin-alumni-add.js?v=3')) ?>"></script>
     <?php endif; ?>
     <?php if ($mainNavPath === '/admin/dashboard'): ?>
