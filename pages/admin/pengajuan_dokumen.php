@@ -1,346 +1,254 @@
 <?php
 /**
  * =====================================================
- * KELOLA PENGAJUAN LEGALISIR DOKUMEN - ADMINISTRATOR
- * Portal Alumni SMK Pasundan 2 Bandung
- * Modern Tailwind CSS & Complete Document Processing CRUD
+ * ADMIN - KELOLA PENGAJUAN DOKUMEN ALUMNI
  * =====================================================
  */
 
-require_once __DIR__ . '/../../config/config.php';
-require_once __DIR__ . '/../../config/database.php';
-require_once __DIR__ . '/../../config/session.php';
-require_once __DIR__ . '/../../config/csrf.php';
-require_once __DIR__ . '/../../lib/functions.php';
-require_once __DIR__ . '/../../lib/auth.php';
-
-// Auth check
-if (!isLoggedIn() || !isAdmin()) {
-    setFlash('warning', 'Akses khusus untuk administrator.');
-    redirect('/login');
-}
+requireRole('admin');
+require_once __DIR__ . '/../../lib/admin_dokumen.php';
 
 $db = db();
-$adminId = getUserId();
+$filters = adminDocFilters($_GET);
 
-// Handle POST actions
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
-        setFlash('error', 'Token keamanan tidak valid.');
-        redirect('/admin/dokumen');
+// Hitung statistik tiap status
+$rawCounts = $db->select('SELECT status, COUNT(*) AS total FROM pengajuan_dokumen GROUP BY status');
+$statusCounts = array_fill_keys(array_keys(DOC_STATUS_LABELS), 0);
+$totalAll = 0;
+foreach ($rawCounts as $rc) {
+    $st = (string) ($rc['status'] ?? '');
+    $cnt = (int) ($rc['total'] ?? 0);
+    if (isset($statusCounts[$st])) {
+        $statusCounts[$st] = $cnt;
     }
-
-    $action = $_POST['action'] ?? '';
-    $id = (int)($_POST['id'] ?? 0);
-
-    if ($id > 0) {
-        $doc = $db->selectOne("
-            SELECT d.*, a.user_id, a.nama_lengkap 
-            FROM pengajuan_dokumen d 
-            JOIN alumni a ON d.alumni_id = a.id 
-            WHERE d.id = ?
-        ", [$id]);
-
-        if ($doc) {
-            if ($action === 'approve') {
-                $jadwal = !empty($_POST['jadwal_pengambilan']) ? $_POST['jadwal_pengambilan'] : null;
-                $catatan = trim($_POST['catatan_admin'] ?? '');
-
-                $db->update("
-                    UPDATE pengajuan_dokumen 
-                    SET status = 'disetujui', jadwal_pengambilan = ?, catatan_admin = ?, updated_at = NOW() 
-                    WHERE id = ?
-                ", [$jadwal, $catatan ?: null, $id]);
-
-                // Notify Alumni
-                createNotification(
-                    $doc['user_id'],
-                    "Pengajuan Legalisir Disetujui",
-                    "Permohonan legalisir dokumen Anda telah disetujui. " . ($jadwal ? "Jadwal pengambilan: " . format_date($jadwal) : "Silakan ambil ke bagian TU sekolah."),
-                    "success",
-                    base_url('/alumni/dokumen')
-                );
-
-                logActivity($adminId, 'Approve Dokumen', "Menyetujui dokumen ID {$id} untuk {$doc['nama_lengkap']}");
-                setFlash('success', 'Pengajuan dokumen berhasil disetujui.');
-                redirect('/admin/dokumen');
-            }
-
-            if ($action === 'reject') {
-                $catatan = trim($_POST['catatan_admin'] ?? 'Dokumen tidak memenuhi persyaratan verifikasi.');
-
-                $db->update("
-                    UPDATE pengajuan_dokumen 
-                    SET status = 'ditolak', catatan_admin = ?, updated_at = NOW() 
-                    WHERE id = ?
-                ", [$catatan, $id]);
-
-                createNotification(
-                    $doc['user_id'],
-                    "Pengajuan Legalisir Ditolak",
-                    "Mohon maaf, permohonan legalisir dokumen Anda ditolak dengan alasan: " . $catatan,
-                    "danger",
-                    base_url('/alumni/dokumen')
-                );
-
-                logActivity($adminId, 'Reject Dokumen', "Menolak dokumen ID {$id} untuk {$doc['nama_lengkap']}");
-                setFlash('success', 'Pengajuan dokumen telah ditolak.');
-                redirect('/admin/dokumen');
-            }
-
-            if ($action === 'complete') {
-                $db->update("
-                    UPDATE pengajuan_dokumen 
-                    SET status = 'selesai', updated_at = NOW() 
-                    WHERE id = ?
-                ", [$id]);
-
-                createNotification(
-                    $doc['user_id'],
-                    "Legalisir Dokumen Selesai",
-                    "Dokumen Anda telah diserahkan dan proses legalisir selesai. Terima kasih!",
-                    "success",
-                    base_url('/alumni/dokumen')
-                );
-
-                logActivity($adminId, 'Complete Dokumen', "Menandai selesai pengambilan dokumen ID {$id}");
-                setFlash('success', 'Status dokumen berhasil diubah menjadi Selesai.');
-                redirect('/admin/dokumen');
-            }
-        }
-    }
+    $totalAll += $cnt;
 }
 
-// Filters
-$statusFilter = $_GET['status'] ?? 'all';
-$jenisFilter = $_GET['jenis'] ?? '';
-
-$where = "WHERE 1=1";
+// Susun WHERE berdasarkan filter aktif
+$where = [];
 $params = [];
+if (!empty($filters['status'])) {
+    $where[] = 'd.status = ?';
+    $params[] = $filters['status'];
+}
+if (!empty($filters['jenis'])) {
+    $where[] = 'd.jenis_dokumen = ?';
+    $params[] = $filters['jenis'];
+}
+if (!empty($filters['q'])) {
+    $where[] = '(a.nama_lengkap LIKE ? OR a.nisn LIKE ? OR d.keperluan LIKE ?)';
+    $qLike = '%' . $filters['q'] . '%';
+    $params[] = $qLike;
+    $params[] = $qLike;
+    $params[] = $qLike;
+}
+$whereSql = $where ? 'WHERE ' . implode(' AND ', $where) : '';
 
-if ($statusFilter !== 'all' && in_array($statusFilter, ['menunggu', 'disetujui', 'ditolak', 'selesai'])) {
-    $where .= " AND d.status = ?";
-    $params[] = $statusFilter;
+// Ekspor CSV (UTF-8 BOM)
+if (($_GET['export'] ?? '') === 'csv') {
+    $exportRows = $db->select(
+        "SELECT d.*, a.nama_lengkap, a.nisn, a.jurusan, a.tahun_lulus, a.no_hp, u.email
+         FROM pengajuan_dokumen d
+         JOIN alumni a ON d.alumni_id = a.id
+         JOIN users u ON a.user_id = u.id
+         $whereSql
+         ORDER BY d.created_at DESC, d.id DESC",
+        $params
+    );
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="pengajuan-dokumen-' . date('Ymd-His') . '.csv"');
+    echo "\xEF\xBB\xBF";
+    $out = fopen('php://output', 'w');
+    fputcsv($out, [
+        'ID', 'Nama Alumni', 'NISN', 'Jurusan', 'Tahun Lulus', 'Email', 'No HP',
+        'Jenis Dokumen', 'Jumlah Rangkap', 'Keperluan', 'Status', 'Catatan Admin',
+        'Jadwal Pengambilan', 'Tanggal Pengajuan', 'Terakhir Diperbarui'
+    ]);
+    foreach ($exportRows as $er) {
+        fputcsv($out, [
+            $er['id'],
+            $er['nama_lengkap'],
+            $er['nisn'],
+            $er['jurusan'],
+            $er['tahun_lulus'],
+            $er['email'],
+            $er['no_hp'],
+            DOC_TYPES[$er['jenis_dokumen']] ?? $er['jenis_dokumen'],
+            $er['jumlah_salinan'],
+            $er['keperluan'],
+            DOC_STATUS_LABELS[$er['status']] ?? $er['status'],
+            $er['catatan_admin'] ?? '',
+            $er['jadwal_pengambilan'] ?? '',
+            $er['created_at'],
+            $er['updated_at'] ?? '',
+        ]);
+    }
+    fclose($out);
+    exit;
 }
 
-if ($jenisFilter) {
-    $where .= " AND d.jenis_dokumen = ?";
-    $params[] = $jenisFilter;
-}
+$filteredTotal = (int) $db->count(
+    "SELECT COUNT(*) FROM pengajuan_dokumen d JOIN alumni a ON d.alumni_id = a.id $whereSql",
+    $params
+);
+$pagination = paginate($filteredTotal, 15, adminDocUrl('/admin/dokumen', $filters));
 
-// Counts
-$countAll = $db->count("SELECT COUNT(*) FROM pengajuan_dokumen");
-$countMenunggu = $db->count("SELECT COUNT(*) FROM pengajuan_dokumen WHERE status = 'menunggu'");
-$countDisetujui = $db->count("SELECT COUNT(*) FROM pengajuan_dokumen WHERE status = 'disetujui'");
-$countSelesai = $db->count("SELECT COUNT(*) FROM pengajuan_dokumen WHERE status = 'selesai'");
+$rows = $db->select(
+    "SELECT d.*, a.nama_lengkap, a.nisn, a.jurusan, a.tahun_lulus, a.no_hp, u.email
+     FROM pengajuan_dokumen d
+     JOIN alumni a ON d.alumni_id = a.id
+     JOIN users u ON a.user_id = u.id
+     $whereSql
+     ORDER BY (d.status = 'menunggu') DESC, (d.status = 'perlu_perbaikan') DESC, d.created_at DESC, d.id DESC
+     LIMIT {$pagination->per_page} OFFSET {$pagination->offset}",
+    $params
+);
 
-// Query data
-$documents = $db->select("
-    SELECT d.*, a.nama_lengkap, a.nisn, a.jurusan, a.tahun_lulus, u.email
-    FROM pengajuan_dokumen d
-    JOIN alumni a ON d.alumni_id = a.id
-    JOIN users u ON a.user_id = u.id
-    $where
-    ORDER BY d.created_at DESC
-", $params);
+$currentStatus = $filters['status'] ?? '';
 
-$csrfToken = generateCsrfToken();
-$pageTitle = 'Pengajuan Legalisir Dokumen';
-$pageSubtitle = 'Verifikasi dan proses permohonan legalisir ijazah serta transkrip nilai alumni';
+$pageTitle = 'Pengajuan Dokumen';
+$pageSubtitle = 'Verifikasi berkas legalisir ijazah, transkrip nilai, SKL, dan duplikat dokumen alumni';
 ?>
-<?php require_once __DIR__ . '/../../templates/header.php'; ?>
-<?php require_once __DIR__ . '/../../templates/sidebar.php'; ?>
+<?php require __DIR__ . '/../../templates/header.php'; ?>
+<?php require __DIR__ . '/../../templates/sidebar.php'; ?>
 
-<!-- Content Area Inside Sidebar Container -->
-<div class="space-y-8" x-data="{ modalOpen: false, modalAction: 'approve', activeDocId: 0, activeDocName: '' }">
+<div class="tracer-admin">
+    <section class="tracer-card" style="display:flex;flex-direction:column;gap:1rem;">
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.75rem;">
+            <div class="tracer-tabs">
+                <a href="<?= e(adminDocUrl('/admin/dokumen', array_diff_key($filters, ['status' => true]))) ?>"
+                   class="tracer-tab-link <?= $currentStatus === '' ? 'is-active' : '' ?>">
+                    Semua <span class="tracer-tab-count"><?= $totalAll ?></span>
+                </a>
+                <?php foreach (DOC_STATUS_LABELS as $stKey => $stLabel): ?>
+                    <a href="<?= e(adminDocUrl('/admin/dokumen', array_merge($filters, ['status' => $stKey]))) ?>"
+                       class="tracer-tab-link <?= $currentStatus === $stKey ? 'is-active' : '' ?>">
+                        <?= e($stLabel) ?> <span class="tracer-tab-count"><?= $statusCounts[$stKey] ?? 0 ?></span>
+                    </a>
+                <?php endforeach; ?>
+            </div>
 
-    <!-- Top Status Filter Tabs -->
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div class="flex p-1.5 bg-slate-200/80 rounded-2xl max-w-lg shadow-inner text-xs font-bold gap-1">
-            <a href="?status=all"
-               class="flex-1 py-2 px-3 text-center rounded-xl transition-all <?= $statusFilter === 'all' ? 'bg-white text-primary-700 shadow-xs' : 'text-slate-600 hover:text-slate-900' ?>">
-                Semua (<?= $countAll ?>)
-            </a>
-            <a href="?status=menunggu"
-               class="flex-1 py-2 px-3 text-center rounded-xl transition-all flex items-center justify-center gap-1.5 <?= $statusFilter === 'menunggu' ? 'bg-white text-amber-700 shadow-xs' : 'text-slate-600 hover:text-slate-900' ?>">
-                <span>Menunggu</span>
-                <?php if ($countMenunggu > 0): ?>
-                    <span class="px-1.5 py-0.2 bg-amber-100 text-amber-800 rounded-full text-[10px]"><?= $countMenunggu ?></span>
-                <?php endif; ?>
-            </a>
-            <a href="?status=disetujui"
-               class="flex-1 py-2 px-3 text-center rounded-xl transition-all <?= $statusFilter === 'disetujui' ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-600 hover:text-slate-900' ?>">
-                Disetujui (<?= $countDisetujui ?>)
-            </a>
-            <a href="?status=selesai"
-               class="flex-1 py-2 px-3 text-center rounded-xl transition-all <?= $statusFilter === 'selesai' ? 'bg-white text-emerald-700 shadow-xs' : 'text-slate-600 hover:text-slate-900' ?>">
-                Selesai (<?= $countSelesai ?>)
+            <a href="<?= e(adminDocUrl('/admin/dokumen', array_merge($filters, ['export' => 'csv']))) ?>" class="tracer-btn is-primary">
+                Ekspor CSV
             </a>
         </div>
-    </div>
 
-    <!-- Documents List Table Card -->
-    <div class="bg-white rounded-3xl border border-slate-200/90 shadow-xs overflow-hidden">
-        <?php if (empty($documents)): ?>
-            <div class="p-12 text-center text-slate-400">
-                <svg class="w-12 h-12 mx-auto mb-2 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
-                </svg>
-                <p class="text-sm font-semibold">Tidak ada pengajuan dokumen pada status ini.</p>
+        <form method="GET" action="<?= e(base_url('/admin/dokumen')) ?>" class="doc-filter-bar">
+            <?php if ($currentStatus !== ''): ?>
+                <input type="hidden" name="status" value="<?= e($currentStatus) ?>">
+            <?php endif; ?>
+            <input type="text" name="q" value="<?= e($filters['q'] ?? '') ?>" placeholder="Cari nama alumni, NISN, atau keperluan dokumen..." class="tracer-input">
+            <select name="jenis" class="tracer-select">
+                <option value="">Semua Jenis Dokumen</option>
+                <?php foreach (DOC_TYPES as $jKey => $jLabel): ?>
+                    <option value="<?= e($jKey) ?>" <?= ($filters['jenis'] ?? '') === $jKey ? 'selected' : '' ?>><?= e($jLabel) ?></option>
+                <?php endforeach; ?>
+            </select>
+            <div style="display:flex;gap:.45rem;">
+                <button type="submit" class="tracer-btn is-primary">Filter</button>
+                <?php if (!empty($filters)): ?>
+                    <a href="<?= e(base_url('/admin/dokumen')) ?>" class="tracer-btn">Reset</a>
+                <?php endif; ?>
             </div>
-        <?php else: ?>
-            <div class="overflow-x-auto">
-                <table class="w-full text-left border-collapse">
-                    <thead>
-                        <tr class="border-b border-slate-100 bg-slate-50/70 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                            <th class="py-3.5 px-6">Pemohon Alumni</th>
-                            <th class="py-3.5 px-6">Jenis Dokumen</th>
-                            <th class="py-3.5 px-6">Jumlah & Keperluan</th>
-                            <th class="py-3.5 px-6">Status & Jadwal</th>
-                            <th class="py-3.5 px-6 text-right">Aksi Tindakan</th>
+        </form>
+
+        <div class="tracer-table-wrap">
+            <table class="tracer-table">
+                <thead>
+                    <tr>
+                        <th>Pemohon</th>
+                        <th>Jenis &amp; Keperluan</th>
+                        <th>Lampiran</th>
+                        <th>Status</th>
+                        <th>Jadwal &amp; Tanggal</th>
+                        <th>Aksi</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php if (empty($rows)): ?>
+                        <tr>
+                            <td colspan="6" style="text-align:center;padding:2.2rem;color:#64748b;">
+                                Belum ada pengajuan dokumen yang sesuai filter saat ini.
+                            </td>
                         </tr>
-                    </thead>
-                    <tbody class="divide-y divide-slate-100 text-xs">
-                        <?php foreach ($documents as $doc): ?>
+                    <?php else: ?>
+                        <?php foreach ($rows as $row): ?>
                             <?php
-                            $statusPill = match($doc['status']) {
-                                'menunggu' => '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">Menunggu</span>',
-                                'disetujui' => '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-800">Disetujui</span>',
-                                'ditolak' => '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800">Ditolak</span>',
-                                'selesai' => '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">Selesai</span>',
-                                default => '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">' . e($doc['status']) . '</span>',
-                            };
+                            $st = (string) ($row['status'] ?? 'menunggu');
+                            $tone = adminDocStatusTone($st);
+                            $detailLink = adminDocUrl('/admin/dokumen/detail', ['id' => (int) $row['id']] + $filters + ($pagination->current_page > 1 ? ['page' => $pagination->current_page] : []));
                             ?>
-                            <tr class="hover:bg-slate-50/60 transition-colors">
-                                <td class="py-4 px-6">
-                                    <div class="font-bold text-slate-900 text-sm"><?= e($doc['nama_lengkap']) ?></div>
-                                    <div class="text-[11px] text-slate-400">NISN: <?= e($doc['nisn'] ?? '-') ?> &bull; <?= e($doc['jurusan']) ?> (<?= e($doc['tahun_lulus']) ?>)</div>
-                                </td>
-
-                                <td class="py-4 px-6">
-                                    <span class="font-bold text-slate-800 uppercase tracking-wide">
-                                        <?= str_replace('_', ' ', e($doc['jenis_dokumen'])) ?>
-                                    </span>
-                                    <?php if (!empty($doc['file_pendukung'])): ?>
-                                        <div class="mt-1">
-                                            <a href="<?= base_url('/lampiran?jenis=dokumen&id=' . $doc['id']) ?>" target="_blank" class="text-[11px] font-semibold text-primary-600 hover:underline flex items-center gap-1">
-                                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13"/>
-                                                </svg>
-                                                Lihat Berkas Scan
-                                            </a>
-                                        </div>
-                                    <?php endif; ?>
-                                </td>
-
-                                <td class="py-4 px-6">
-                                    <div class="font-semibold text-slate-800"><?= (int)$doc['jumlah_salinan'] ?> Lembar Salinan</div>
-                                    <div class="text-[11px] text-slate-500 max-w-[200px] truncate"><?= e($doc['keperluan'] ?? '-') ?></div>
-                                </td>
-
-                                <td class="py-4 px-6">
-                                    <?= $statusPill ?>
-                                    <?php if (!empty($doc['jadwal_pengambilan'])): ?>
-                                        <div class="text-[10px] text-blue-700 font-semibold mt-1">
-                                            Jadwal: <?= format_date($doc['jadwal_pengambilan'], 'd M Y') ?>
-                                        </div>
-                                    <?php endif; ?>
-                                    <?php if (!empty($doc['catatan_admin'])): ?>
-                                        <div class="text-[10px] text-slate-400 mt-0.5 line-clamp-1 italic">
-                                            "<?= e($doc['catatan_admin']) ?>"
-                                        </div>
-                                    <?php endif; ?>
-                                </td>
-
-                                <td class="py-4 px-6 text-right">
-                                    <div class="inline-flex items-center gap-1.5">
-                                        <?php if ($doc['status'] === 'menunggu'): ?>
-                                            <!-- Approve Button triggers modal -->
-                                            <button type="button" 
-                                                    @click="modalAction = 'approve'; activeDocId = <?= (int)$doc['id'] ?>; activeDocName = '<?= e($doc['nama_lengkap']) ?>'; modalOpen = true"
-                                                    class="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-colors shadow-2xs">
-                                                Setujui
-                                            </button>
-
-                                            <!-- Reject Button triggers modal -->
-                                            <button type="button" 
-                                                    @click="modalAction = 'reject'; activeDocId = <?= (int)$doc['id'] ?>; activeDocName = '<?= e($doc['nama_lengkap']) ?>'; modalOpen = true"
-                                                    class="px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-xs transition-colors">
-                                                Tolak
-                                            </button>
-                                        <?php elseif ($doc['status'] === 'disetujui'): ?>
-                                            <form method="POST" action="" onsubmit="return confirm('Tandai berkas ini sudah diambil oleh alumni?')">
-                                                <input type="hidden" name="csrf_token" value="<?= e($csrfToken) ?>">
-                                                <input type="hidden" name="action" value="complete">
-                                                <input type="hidden" name="id" value="<?= (int)$doc['id'] ?>">
-                                                <button type="submit" class="px-2.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs transition-colors shadow-2xs">
-                                                    Tandai Selesai
-                                                </button>
-                                            </form>
-                                        <?php else: ?>
-                                            <span class="text-slate-400 text-xs italic">Selesai</span>
-                                        <?php endif; ?>
+                            <tr>
+                                <td>
+                                    <div style="font-weight:700;color:#0f172a;"><?= e((string) $row['nama_lengkap']) ?></div>
+                                    <div style="font-size:.75rem;color:#64748b;">
+                                        <?= e((string) ($row['jurusan'] ?: '-')) ?> · Lulus <?= e((string) ($row['tahun_lulus'] ?: '-')) ?>
+                                        <?= !empty($row['nisn']) ? ' · NISN ' . e((string) $row['nisn']) : '' ?>
                                     </div>
+                                </td>
+                                <td>
+                                    <div style="font-weight:700;color:#1e293b;">
+                                        <?= e(DOC_TYPES[$row['jenis_dokumen']] ?? (string) $row['jenis_dokumen']) ?>
+                                        <span style="font-weight:600;color:#64748b;">(<?= (int) ($row['jumlah_salinan'] ?? 1) ?> rangkap)</span>
+                                    </div>
+                                    <div style="font-size:.78rem;color:#475569;margin-top:.2rem;max-width:340px;">
+                                        <?= e(truncate((string) ($row['keperluan'] ?? '-'), 95)) ?>
+                                    </div>
+                                </td>
+                                <td>
+                                    <?php if (!empty($row['file_pendukung'])): ?>
+                                        <a href="<?= e(base_url('/lampiran?jenis=dokumen&id=' . (int) $row['id'] . '&preview=1')) ?>" target="_blank" rel="noopener noreferrer" class="tracer-pill is-blue" style="text-decoration:none;">
+                                            Pratinjau &nearr;
+                                        </a>
+                                    <?php else: ?>
+                                        <span class="tracer-pill is-slate">Tanpa berkas</span>
+                                    <?php endif; ?>
+                                </td>
+                                <td>
+                                    <span class="tracer-pill is-<?= e($tone === 'violet' ? 'violet' : ($tone === 'emerald' ? 'emerald' : ($tone === 'rose' ? 'rose' : ($tone === 'blue' ? 'blue' : 'amber')))) ?>">
+                                        <?= e(DOC_STATUS_LABELS[$st] ?? ucfirst($st)) ?>
+                                    </span>
+                                    <?php if (!empty($row['catatan_admin'])): ?>
+                                        <div style="font-size:.74rem;color:#64748b;margin-top:.25rem;max-width:220px;">
+                                            <?= e(truncate((string) $row['catatan_admin'], 65)) ?>
+                                        </div>
+                                    <?php endif; ?>
+                                </td>
+                                <td style="font-size:.78rem;color:#475569;">
+                                    <div>Diajukan: <strong><?= e(format_date((string) $row['created_at'], 'd M Y')) ?></strong></div>
+                                    <?php if (!empty($row['jadwal_pengambilan'])): ?>
+                                        <div style="color:#059669;font-weight:700;">Ambil: <?= e(format_date((string) $row['jadwal_pengambilan'], 'd M Y')) ?></div>
+                                    <?php endif; ?>
+                                </td>
+                                <td>
+                                    <a href="<?= e($detailLink) ?>" class="tracer-btn is-primary">Proses</a>
                                 </td>
                             </tr>
                         <?php endforeach; ?>
-                    </tbody>
-                </table>
+                    <?php endif; ?>
+                </tbody>
+            </table>
+        </div>
+
+        <?php if ($pagination->total_pages > 1): ?>
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.5rem;padding-top:.5rem;border-top:1px solid #f1f5f9;">
+                <span style="font-size:.78rem;color:#64748b;">
+                    Menampilkan halaman <?= $pagination->current_page ?> dari <?= $pagination->total_pages ?> (<?= $filteredTotal ?> pengajuan)
+                </span>
+                <div style="display:flex;gap:.4rem;">
+                    <?php if ($pagination->current_page > 1): ?>
+                        <a href="<?= e(adminDocUrl('/admin/dokumen', array_merge($filters, ['page' => $pagination->current_page - 1]))) ?>" class="tracer-btn">&larr; Sebelumnya</a>
+                    <?php endif; ?>
+                    <?php if ($pagination->current_page < $pagination->total_pages): ?>
+                        <a href="<?= e(adminDocUrl('/admin/dokumen', array_merge($filters, ['page' => $pagination->current_page + 1]))) ?>" class="tracer-btn">Berikutnya &rarr;</a>
+                    <?php endif; ?>
+                </div>
             </div>
         <?php endif; ?>
-    </div>
-
-    <!-- MODAL ACTIONS (Approve / Reject) -->
-    <div x-show="modalOpen" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-        <div class="bg-white rounded-3xl p-6 sm:p-7 max-w-md w-full shadow-2xl border border-slate-200" @click.away="modalOpen = false">
-            
-            <h3 class="text-base font-extrabold text-slate-900 mb-1" x-text="modalAction === 'approve' ? 'Setujui Pengajuan Legalisir' : 'Tolak Pengajuan Legalisir'"></h3>
-            <p class="text-xs text-slate-500 mb-4" x-text="'Pemohon: ' + activeDocName"></p>
-
-            <form method="POST" action="">
-                <input type="hidden" name="csrf_token" value="<?= e($csrfToken) ?>">
-                <input type="hidden" name="action" :value="modalAction">
-                <input type="hidden" name="id" :value="activeDocId">
-
-                <!-- If Approve: Jadwal Pengambilan -->
-                <div x-show="modalAction === 'approve'" class="space-y-3 mb-4">
-                    <div>
-                        <label class="block text-xs font-bold text-slate-700 mb-1">Tanggal Jadwal Pengambilan di Sekolah</label>
-                        <input type="date" name="jadwal_pengambilan" value="<?= date('Y-m-d', strtotime('+2 days')) ?>"
-                               class="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-bold text-slate-700 mb-1">Catatan Tambahan untuk Alumni</label>
-                        <textarea name="catatan_admin" rows="2" placeholder="Bawa ijazah asli / foto kopi saat pengambilan..."
-                                  class="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl"></textarea>
-                    </div>
-                </div>
-
-                <!-- If Reject: Alasan -->
-                <div x-show="modalAction === 'reject'" class="mb-4">
-                    <label class="block text-xs font-bold text-slate-700 mb-1">Alasan Penolakan <span class="text-rose-500">*</span></label>
-                    <textarea name="catatan_admin" rows="3" placeholder="Sebutkan berkas yang kurang atau tidak terbaca..." required
-                              class="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl"></textarea>
-                </div>
-
-                <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
-                    <button type="button" @click="modalOpen = false" class="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl">
-                        Batal
-                    </button>
-                    <button type="submit" 
-                            :class="modalAction === 'approve' ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-rose-600 hover:bg-rose-700'"
-                            class="px-5 py-2 text-xs font-bold text-white rounded-xl shadow-2xs transition-colors"
-                            x-text="modalAction === 'approve' ? 'Konfirmasi Setujui' : 'Konfirmasi Tolak'">
-                    </button>
-                </div>
-            </form>
-        </div>
-    </div>
-
+    </section>
 </div>
 
-<?php require_once __DIR__ . '/../../templates/footer_sidebar.php'; ?>
-
+<?php require __DIR__ . '/../../templates/footer_sidebar.php'; ?>
 </main>
 </body>
 </html>

@@ -39,16 +39,20 @@ foreach ($checkFields as $field) {
 }
 $completionPercent = round(($filledCount / count($checkFields)) * 100);
 
-// Get Tracer Study status
-$tracerResponse = $db->selectOne(
-    "SELECT * FROM tracer_study_responses WHERE alumni_id = ?",
-    [$alumniId]
-);
-$hasFilledTracer = !empty($tracerResponse);
-
+// Get Tracer Study status for the latest active period
 $activeTracerForm = $db->selectOne(
-    "SELECT * FROM tracer_study_forms WHERE status = 'active' ORDER BY id DESC LIMIT 1"
+    "SELECT * FROM tracer_study_forms WHERE status = 'active' ORDER BY tahun_survei DESC, id DESC LIMIT 1"
 );
+$tracerResponse = $activeTracerForm
+    ? $db->selectOne(
+        "SELECT * FROM tracer_study_responses WHERE alumni_id = ? AND form_id = ?",
+        [$alumniId, $activeTracerForm['id']]
+    )
+    : $db->selectOne(
+        "SELECT * FROM tracer_study_responses WHERE alumni_id = ? ORDER BY submitted_at DESC, id DESC LIMIT 1",
+        [$alumniId]
+    );
+$hasFilledTracer = !empty($tracerResponse);
 
 // Count applications
 $totalLamaran = $db->count(

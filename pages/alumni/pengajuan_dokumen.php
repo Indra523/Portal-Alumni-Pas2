@@ -1,236 +1,361 @@
 <?php
-require_once __DIR__ . '/../../config/config.php';
-require_once __DIR__ . '/../../config/session.php';
-require_once __DIR__ . '/../../lib/functions.php';
-require_once __DIR__ . '/../../lib/auth.php';
+/**
+ * =====================================================
+ * ALUMNI - PENGAJUAN DOKUMEN & RIWAYAT STATUS
+ * =====================================================
+ */
 
-require_once __DIR__ . '/../../lib/upload.php';
 requireRole('alumni');
+require_once __DIR__ . '/../../lib/admin_dokumen.php';
 
 $db = db();
 $userId = getUserId();
+$userName = getUserName() ?: 'Alumni';
+$alumni = getAlumniByUserId($userId);
 
-// Get alumni data
-$alumni = getUserProfile($userId, 'alumni');
+if (!$alumni) {
+    setFlash('error', 'Profil alumni tidak ditemukan.');
+    redirect('/alumni/dashboard');
+}
 
-// Get existing requests
-$pengajuan = $db->select(
-    "SELECT * FROM pengajuan_dokumen WHERE alumni_id = ? ORDER BY created_at DESC",
-    [$alumni['id'] ?? 0]
-);
-
-$documentTypes = [
-    'legalisir_ijazah' => 'Legalisir Ijazah',
-    'legalisir_transkrip' => 'Legalisir Transkrip',
-    'surat_keterangan_lulus' => 'Surat Keterangan Lulus',
-    'duplikat' => 'Duplikat Dokumen'
+$errors = [];
+$form = [
+    'jenis_dokumen' => 'legalisir_ijazah',
+    'jumlah' => '3',
+    'keperluan' => '',
 ];
 
-// Handle form submission
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrfVerify();
+    $action = trim((string) ($_POST['action'] ?? 'create'));
 
-    $errors = [];
+    if ($action === 'resubmit') {
+        $docId = filter_var($_POST['dokumen_id'] ?? '', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $docRow = $docId ? $db->selectOne(
+            "SELECT * FROM pengajuan_dokumen WHERE id = ? AND alumni_id = ? AND status = 'perlu_perbaikan'",
+            [$docId, $alumni['id']]
+        ) : null;
 
-    $jenis_dokumen = trim($_POST['jenis_dokumen'] ?? '');
-    $keperluan = trim($_POST['keperluan'] ?? '');
-    $jumlah_salinan = (int)($_POST['jumlah_salinan'] ?? 1);
-
-    if (empty($jenis_dokumen) || !array_key_exists($jenis_dokumen, $documentTypes)) {
-        $errors[] = 'Jenis dokumen harus dipilih dan valid.';
-    }
-    if (empty($keperluan)) $errors[] = 'Keperluan harus diisi.';
-    if ($jumlah_salinan < 1) $errors[] = 'Jumlah salinan minimal 1.';
-
-    $file_pendukung = null;
-    if (!$alumni) $errors[] = 'Lengkapi profil alumni terlebih dahulu.';
-    $upload = null;
-    if (!$errors && isset($_FILES['file_pendukung']) && $_FILES['file_pendukung']['error'] !== UPLOAD_ERR_NO_FILE) {
-        $upload = new FileUploader('doc');
-        if ($upload->upload($_FILES['file_pendukung'])) {
-            $file_pendukung = $upload->getFilename();
-        } else {
-            $errors[] = $upload->getError() ?? 'Gagal menyimpan berkas.';
-        }
-    }
-
-    if (empty($errors)) {
-        $sql = "INSERT INTO pengajuan_dokumen (alumni_id, jenis_dokumen, keperluan, jumlah_salinan, file_pendukung, status, created_at)
-                VALUES (?, ?, ?, ?, ?, 'menunggu', NOW())";
-
-        try {
-            $result = $db->insert($sql, [$alumni['id'], $jenis_dokumen, $keperluan, $jumlah_salinan, $file_pendukung]);
-        } catch (PDOException $error) {
-            if ($upload && $file_pendukung) $upload->delete($file_pendukung);
-            $result = false;
+        if (!$docRow) {
+            setFlash('error', 'Pengajuan yang diminta untuk perbaikan tidak ditemukan atau statusnya sudah berubah.');
+            redirect('/alumni/dokumen');
         }
 
-        if ($result) {
-            // Notify admins
-            $adminUsers = $db->select("SELECT id FROM users WHERE role = 'admin'");
-            foreach ($adminUsers as $admin) {
-                createNotification(
-                    $admin['id'],
-                    'Pengajuan Dokumen Baru',
-                    "Alumni {$alumni['nama_lengkap']} mengajukan {$documentTypes[$jenis_dokumen]}.",
-                    'info',
-                    base_url('/admin/dokumen')
+        $jumlah = max(1, min(10, (int) ($_POST['jumlah'] ?? $docRow['jumlah_salinan'] ?? 1)));
+        $keperluan = mb_substr(trim((string) ($_POST['keperluan'] ?? '')), 0, 500);
+        if ($keperluan === '') {
+            $errors['resubmit_' . $docId] = 'Keterangan keperluan dokumen tidak boleh kosong.';
+        }
+
+        $newFilename = $docRow['file_pendukung'];
+        if (!empty($_FILES['file_pendukung']['name'])) {
+            $uploader = new FileUploader('doc');
+            if ($uploader->upload($_FILES['file_pendukung'])) {
+                $newFilename = $uploader->getFilename();
+            } else {
+                $errors['resubmit_' . $docId] = $uploader->getError() ?: 'Gagal mengunggah berkas perbaikan.';
+            }
+        }
+
+        if (empty($errors)) {
+            $db->beginTransaction();
+            try {
+                $db->update(
+                    "UPDATE pengajuan_dokumen SET jumlah_salinan = ?, keperluan = ?, file_pendukung = ?, status = 'menunggu', updated_at = NOW() WHERE id = ?",
+                    [$jumlah, $keperluan, $newFilename, $docId]
                 );
+                recordDocumentLog(
+                    $db,
+                    (int) $docId,
+                    $userId,
+                    $alumni['nama_lengkap'] ?: $userName,
+                    'alumni',
+                    'perlu_perbaikan',
+                    'menunggu',
+                    'Perbaikan dikirim ulang oleh alumni.'
+                );
+                $admins = $db->select("SELECT id FROM users WHERE role = 'admin' AND status = 'active'");
+                foreach ($admins as $adm) {
+                    createNotification(
+                        (int) $adm['id'],
+                        'Perbaikan Pengajuan Dokumen',
+                        $alumni['nama_lengkap'] . ' mengirim ulang perbaikan pengajuan ' . (DOC_TYPES[$docRow['jenis_dokumen']] ?? $docRow['jenis_dokumen']) . '.',
+                        'info',
+                        base_url('/admin/dokumen/detail?id=' . (int) $docId)
+                    );
+                }
+                $db->commit();
+            } catch (Throwable $e) {
+                $db->rollback();
+                throw $e;
             }
 
-            setFlash('success', 'Pengajuan dokumen berhasil dikirim.');
-        } else {
-            setFlash('error', 'Gagal menyimpan pengajuan.');
+            logActivity($userId, 'resubmit_dokumen', "Dokumen ID: $docId");
+            setFlash('success', 'Perbaikan dokumen berhasil dikirim ulang dan sedang menunggu verifikasi.');
+            redirect('/alumni/dokumen');
+        }
+    } else {
+        $form['jenis_dokumen'] = trim((string) ($_POST['jenis_dokumen'] ?? ''));
+        $form['jumlah'] = (string) max(1, min(10, (int) ($_POST['jumlah'] ?? 1)));
+        $form['keperluan'] = mb_substr(trim((string) ($_POST['keperluan'] ?? '')), 0, 500);
+
+        if (!isset(DOC_TYPES[$form['jenis_dokumen']])) {
+            $errors['jenis_dokumen'] = 'Pilih jenis dokumen yang valid.';
+        }
+        if ($form['keperluan'] === '') {
+            $errors['keperluan'] = 'Tuliskan keperluan pengajuan dokumen.';
         }
 
-        header('Location: ' . base_url('/alumni/dokumen'));
-        exit;
+        $uploadedFile = null;
+        if (!empty($_FILES['file_pendukung']['name'])) {
+            $uploader = new FileUploader('doc');
+            if ($uploader->upload($_FILES['file_pendukung'])) {
+                $uploadedFile = $uploader->getFilename();
+            } else {
+                $errors['file_pendukung'] = $uploader->getError() ?: 'Gagal mengunggah lampiran berkas.';
+            }
+        }
+
+        if (empty($errors)) {
+            $db->beginTransaction();
+            try {
+                $newId = $db->insert(
+                    "INSERT INTO pengajuan_dokumen (alumni_id, jenis_dokumen, keperluan, jumlah_salinan, file_pendukung, status, created_at, updated_at)
+                     VALUES (?, ?, ?, ?, ?, 'menunggu', NOW(), NOW())",
+                    [$alumni['id'], $form['jenis_dokumen'], $form['keperluan'], (int) $form['jumlah'], $uploadedFile]
+                );
+                recordDocumentLog(
+                    $db,
+                    $newId,
+                    $userId,
+                    $alumni['nama_lengkap'] ?: $userName,
+                    'alumni',
+                    null,
+                    'menunggu',
+                    'Pengajuan baru dikirim oleh alumni.'
+                );
+                $admins = $db->select("SELECT id FROM users WHERE role = 'admin' AND status = 'active'");
+                foreach ($admins as $adm) {
+                    createNotification(
+                        (int) $adm['id'],
+                        'Pengajuan Dokumen Baru',
+                        $alumni['nama_lengkap'] . ' mengajukan ' . DOC_TYPES[$form['jenis_dokumen']] . ' (' . (int) $form['jumlah'] . ' rangkap).',
+                        'info',
+                        base_url('/admin/dokumen/detail?id=' . $newId)
+                    );
+                }
+                $db->commit();
+            } catch (Throwable $e) {
+                $db->rollback();
+                throw $e;
+            }
+
+            logActivity($userId, 'create_dokumen', "Dokumen ID: $newId ({$form['jenis_dokumen']})");
+            setFlash('success', 'Pengajuan dokumen berhasil dikirim dan tercatat di riwayat.');
+            redirect('/alumni/dokumen');
+        }
     }
 }
 
-$csrfToken = generateCSRFToken();
+$dokumenList = $db->select(
+    'SELECT * FROM pengajuan_dokumen WHERE alumni_id = ? ORDER BY created_at DESC, id DESC',
+    [$alumni['id']]
+);
+
+$logsByDoc = [];
+if (!empty($dokumenList)) {
+    $docIds = array_map(static fn(array $r): int => (int) $r['id'], $dokumenList);
+    $placeholders = implode(',', array_fill(0, count($docIds), '?'));
+    $allLogs = $db->select(
+        "SELECT * FROM pengajuan_dokumen_logs WHERE pengajuan_id IN ($placeholders) ORDER BY id DESC",
+        $docIds
+    );
+    foreach ($allLogs as $lg) {
+        $logsByDoc[(int) $lg['pengajuan_id']][] = $lg;
+    }
+}
 
 $pageTitle = 'Pengajuan Dokumen';
-$pageSubtitle = 'Ajukan legalisir ijazah, transkrip, atau surat keterangan lainnya.';
-$isDashboard = true;
-
-require_once __DIR__ . '/../../templates/header.php';
-require_once __DIR__ . '/../../templates/sidebar.php';
+$pageSubtitle = 'Ajukan legalisir ijazah, transkrip nilai, SKL, atau duplikat dokumen sekolah';
 ?>
+<?php require __DIR__ . '/../../templates/header.php'; ?>
+<?php require __DIR__ . '/../../templates/sidebar.php'; ?>
 
-<!-- Layout Grid -->
-<div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
-    <!-- Form Side -->
-    <div class="lg:col-span-5 bg-white p-6 rounded-xl shadow-sm border border-gray-100 h-fit">
-        <h3 id="ajukan-dokumen" tabindex="-1" class="scroll-mt-24 text-lg font-bold text-gray-800 mb-4 flex items-center gap-2">
-            <svg class="w-5 h-5 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v3m0 0v3m0-3h3m-3 0H9m12 0a9 9 0 11-18 0 9 9 0 0118 0z"/>
-            </svg>
-            Ajukan Baru
-        </h3>
+<div class="max-w-5xl mx-auto space-y-6">
+    <!-- Form Pengajuan Baru -->
+    <section class="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-7 shadow-xs">
+        <div class="mb-5">
+            <h2 class="text-lg font-extrabold text-slate-900">Ajukan Permohonan Dokumen Baru</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Petugas TU / BKK akan memverifikasi berkas dan menjadwalkan pengambilan jika disetujui.</p>
+        </div>
 
         <?php if (!empty($errors)): ?>
-            <div class="mb-4 p-4 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm">
-                <ul class="list-disc pl-4 space-y-1">
-                    <?php foreach ($errors as $err): ?>
-                        <li><?= e($err) ?></li>
-                    <?php endforeach; ?>
-                </ul>
+            <div class="mb-4 bg-rose-50 border border-rose-200 text-rose-800 rounded-2xl p-4 text-xs space-y-1">
+                <?php foreach ($errors as $err): ?>
+                    <div>• <?= e($err) ?></div>
+                <?php endforeach; ?>
             </div>
         <?php endif; ?>
 
-        <form method="POST" enctype="multipart/form-data" class="space-y-4">
-            <input type="hidden" name="csrf_token" value="<?= e($csrfToken) ?>">
+        <form method="POST" action="" enctype="multipart/form-data" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <?= csrfField() ?>
+            <input type="hidden" name="action" value="create">
 
             <div>
-                <label class="block text-sm font-semibold text-gray-700 mb-1">Jenis Dokumen <span class="text-danger">*</span></label>
-                <select name="jenis_dokumen" required class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm bg-white">
-                    <option value="">-- Pilih Dokumen --</option>
-                    <?php foreach ($documentTypes as $key => $label): ?>
-                        <option value="<?= e($key) ?>" <?= (isset($_POST['jenis_dokumen']) && $_POST['jenis_dokumen'] === $key) ? 'selected' : '' ?>><?= e($label) ?></option>
+                <label for="jenis_dokumen" class="block text-xs font-bold text-slate-700 mb-1">Jenis Dokumen *</label>
+                <select id="jenis_dokumen" name="jenis_dokumen" required class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-white">
+                    <?php foreach (DOC_TYPES as $k => $lbl): ?>
+                        <option value="<?= e($k) ?>" <?= $form['jenis_dokumen'] === $k ? 'selected' : '' ?>><?= e($lbl) ?></option>
                     <?php endforeach; ?>
                 </select>
             </div>
 
             <div>
-                <label class="block text-sm font-semibold text-gray-700 mb-1">Keperluan <span class="text-danger">*</span></label>
-                <textarea name="keperluan" rows="3" required placeholder="Jelaskan keperluan pengajuan dokumen..." class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm"><?= e($_POST['keperluan'] ?? '') ?></textarea>
+                <label for="jumlah" class="block text-xs font-bold text-slate-700 mb-1">Jumlah Lembar / Rangkap *</label>
+                <input id="jumlah" name="jumlah" type="number" min="1" max="10" required value="<?= e($form['jumlah']) ?>"
+                       class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300">
             </div>
 
-            <div>
-                <label class="block text-sm font-semibold text-gray-700 mb-1">Jumlah Salinan</label>
-                <input type="number" name="jumlah_salinan" value="<?= e($_POST['jumlah_salinan'] ?? 1) ?>" min="1" max="10" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm">
+            <div class="sm:col-span-2">
+                <label for="keperluan" class="block text-xs font-bold text-slate-700 mb-1">Keperluan Pengajuan *</label>
+                <textarea id="keperluan" name="keperluan" rows="2" required placeholder="Contoh: Persyaratan melamar kerja di PT Telkom Akses / pendaftaran kuliah"
+                          class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300"><?= e($form['keperluan']) ?></textarea>
             </div>
 
-            <div>
-                <label for="file-pendukung" class="block text-sm font-semibold text-gray-700 mb-1">Lampiran opsional (PDF, JPG, atau PNG, maks. <?= e(str_replace('.', ',', (string) ($config['upload_max_size'] / 1048576))) ?> MB)</label>
-                <input type="file" id="file-pendukung" name="file_pendukung" accept=".pdf,.jpg,.jpeg,.png" class="w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100">
+            <div class="sm:col-span-2">
+                <label for="file_pendukung" class="block text-xs font-bold text-slate-700 mb-1">Lampiran Berkas Pendukung (PDF / JPG / PNG, maks. 5 MB)</label>
+                <input id="file_pendukung" name="file_pendukung" type="file" accept=".pdf,.jpg,.jpeg,.png"
+                       class="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-300 bg-slate-50">
+                <p class="text-[11px] text-slate-500 mt-1">Disarankan melampirkan scan ijazah/transkrip yang akan dilegalisir untuk mempercepat verifikasi.</p>
             </div>
 
-            <button type="submit" class="w-full px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold transition flex items-center justify-center gap-2">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/>
-                </svg>
-                Kirim Pengajuan
-            </button>
+            <div class="sm:col-span-2 flex justify-end">
+                <button type="submit" class="px-6 py-2.5 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-xs font-bold shadow-md shadow-primary-600/20 transition">
+                    Kirim Pengajuan Dokumen
+                </button>
+            </div>
         </form>
-    </div>
+    </section>
 
-    <!-- History Side -->
-    <div class="lg:col-span-7 bg-white p-6 rounded-xl shadow-sm border border-gray-100">
-        <h3 id="riwayat-pengajuan" tabindex="-1" class="scroll-mt-24 text-lg font-bold text-gray-800 mb-4 flex items-center gap-2">
-            <svg class="w-5 h-5 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
-            </svg>
-            Riwayat Pengajuan
-        </h3>
+    <!-- Daftar & Riwayat Pengajuan Alumni -->
+    <section class="space-y-4">
+        <div class="flex items-center justify-between">
+            <h3 class="text-base font-extrabold text-slate-900">Riwayat Pengajuan Dokumen Anda (<?= count($dokumenList) ?>)</h3>
+        </div>
 
-        <?php if (empty($pengajuan)): ?>
-            <div class="text-center py-12">
-                <svg class="mx-auto h-12 w-12 text-gray-300 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0a2 2 0 01-2 2H6a2 2 0 01-2-2m16 0V9a2 2 0 00-2-2H6a2 2 0 00-2 2v2"/>
-                </svg>
-                <p class="text-gray-500">Belum ada riwayat pengajuan dokumen.</p>
+        <?php if (empty($dokumenList)): ?>
+            <div class="bg-white rounded-3xl border border-slate-200 p-8 text-center text-sm text-slate-500">
+                Anda belum pernah mengajukan dokumen melalui portal ini.
             </div>
         <?php else: ?>
-            <div class="divide-y divide-gray-100">
-                <?php foreach ($pengajuan as $req): ?>
-                    <div class="py-4 first:pt-0 last:pb-0">
-                        <div class="flex items-center justify-between gap-4 mb-2">
-                            <h4 class="font-bold text-gray-900"><?= e($documentTypes[$req['jenis_dokumen']] ?? $req['jenis_dokumen']) ?></h4>
-                            <?= statusBadge($req['status']) ?>
+            <?php foreach ($dokumenList as $doc): ?>
+                <?php
+                $docId = (int) $doc['id'];
+                $st = (string) ($doc['status'] ?? 'menunggu');
+                $tone = adminDocStatusTone($st);
+                $pillClass = match ($tone) {
+                    'emerald' => 'bg-emerald-100 text-emerald-800',
+                    'rose' => 'bg-rose-100 text-rose-800',
+                    'violet' => 'bg-violet-100 text-violet-800',
+                    'blue' => 'bg-blue-100 text-blue-800',
+                    default => 'bg-amber-100 text-amber-800',
+                };
+                $docLogs = $logsByDoc[$docId] ?? [];
+                ?>
+                <article class="bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-6 shadow-xs space-y-4" x-data="{ showLogs: false }">
+                    <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                        <div>
+                            <div class="flex flex-wrap items-center gap-2 mb-1.5">
+                                <span class="px-3 py-0.5 rounded-full text-[11px] font-bold <?= $pillClass ?>">
+                                    <?= e(DOC_STATUS_LABELS[$st] ?? ucfirst($st)) ?>
+                                </span>
+                                <span class="text-xs text-slate-400">#<?= $docId ?> · Diajukan <?= e(format_datetime((string) $doc['created_at'])) ?></span>
+                            </div>
+                            <h4 class="text-base font-extrabold text-slate-900">
+                                <?= e(DOC_TYPES[$doc['jenis_dokumen']] ?? (string) $doc['jenis_dokumen']) ?>
+                                <span class="text-xs font-semibold text-slate-500">(<?= (int) ($doc['jumlah_salinan'] ?? 1) ?> rangkap)</span>
+                            </h4>
+                            <p class="text-xs sm:text-sm text-slate-600 mt-1"><?= e((string) ($doc['keperluan'] ?? '-')) ?></p>
                         </div>
-                        <p class="text-sm text-gray-600 mb-3"><?= e($req['keperluan']) ?></p>
 
-                        <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-gray-400">
-                            <span class="flex items-center gap-1">
-                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7v12m0 0l-4-4m4 4l4-4"/>
-                                </svg>
-                                <?= e($req['jumlah_salinan']) ?> salinan
-                            </span>
-                            <span>•</span>
-                            <span class="flex items-center gap-1">
-                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
-                                </svg>
-                                <?= format_date($req['created_at']) ?>
-                            </span>
-
-                            <?php if (!empty($req['file_pendukung'])): ?>
-                                <span>•</span>
-                                <a href="<?= base_url('/lampiran?jenis=dokumen&id=' . $req['id']) ?>" target="_blank" class="text-blue-600 hover:underline inline-flex items-center gap-1">
-                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/>
-                                    </svg>
-                                    File Pendukung
+                        <div class="flex flex-wrap gap-2 flex-shrink-0">
+                            <?php if (!empty($doc['file_pendukung'])): ?>
+                                <a href="<?= e(base_url('/lampiran?jenis=dokumen&id=' . $docId . '&preview=1')) ?>" target="_blank" rel="noopener noreferrer"
+                                   class="px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">
+                                    Pratinjau Berkas &nearr;
                                 </a>
                             <?php endif; ?>
+                            <?php if (!empty($docLogs)): ?>
+                                <button type="button" @click="showLogs = !showLogs" class="px-3.5 py-2 rounded-xl bg-slate-100 text-xs font-bold text-slate-700 hover:bg-slate-200">
+                                    Riwayat (<?= count($docLogs) ?>)
+                                </button>
+                            <?php endif; ?>
                         </div>
-
-                        <!-- Schedule Info -->
-                        <?php if ($req['status'] === 'disetujui' && $req['jadwal_pengambilan']): ?>
-                            <div class="mt-3 p-3 bg-green-50 text-green-800 text-xs rounded-lg border border-green-100">
-                                <p class="font-semibold mb-1">Jadwal Pengambilan Dokumen:</p>
-                                <p class="text-sm font-bold text-green-900"><?= format_date($req['jadwal_pengambilan']) ?></p>
-                            </div>
-                        <?php endif; ?>
-
-                        <!-- Admin notes -->
-                        <?php if (!empty($req['catatan_admin'])): ?>
-                            <div class="mt-3 p-3 bg-gray-50 text-gray-700 text-xs rounded-lg border border-gray-100">
-                                <p class="font-semibold mb-1 text-gray-500">Catatan Admin:</p>
-                                <p class="text-sm font-medium text-gray-800"><?= e($req['catatan_admin']) ?></p>
-                            </div>
-                        <?php endif; ?>
                     </div>
-                <?php endforeach; ?>
-            </div>
+
+                    <?php if (!empty($doc['catatan_admin']) || !empty($doc['jadwal_pengambilan'])): ?>
+                        <div class="p-3.5 rounded-2xl <?= $st === 'perlu_perbaikan' ? 'bg-violet-50 border border-violet-200' : ($st === 'ditolak' ? 'bg-rose-50 border border-rose-200' : 'bg-slate-50 border border-slate-200') ?> text-xs space-y-1">
+                            <?php if (!empty($doc['jadwal_pengambilan'])): ?>
+                                <div class="font-bold text-emerald-700">Jadwal Pengambilan: <?= e(format_date((string) $doc['jadwal_pengambilan'], 'd F Y')) ?></div>
+                            <?php endif; ?>
+                            <?php if (!empty($doc['catatan_admin'])): ?>
+                                <div class="text-slate-700"><strong>Catatan Petugas:</strong> <?= e((string) $doc['catatan_admin']) ?></div>
+                            <?php endif; ?>
+                        </div>
+                    <?php endif; ?>
+
+                    <!-- Form Kirim Ulang Perbaikan jika status perlu_perbaikan -->
+                    <?php if ($st === 'perlu_perbaikan'): ?>
+                        <form method="POST" action="" enctype="multipart/form-data" class="p-4 rounded-2xl border border-violet-200 bg-violet-50/40 space-y-3">
+                            <?= csrfField() ?>
+                            <input type="hidden" name="action" value="resubmit">
+                            <input type="hidden" name="dokumen_id" value="<?= $docId ?>">
+                            <p class="text-xs font-extrabold text-violet-900">Kirim Perbaikan Dokumen &amp; Ajukan Verifikasi Ulang</p>
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <div>
+                                    <label class="block text-[11px] font-bold text-slate-700 mb-1">Jumlah Rangkap</label>
+                                    <input type="number" name="jumlah" min="1" max="10" value="<?= (int) ($doc['jumlah_salinan'] ?? 1) ?>"
+                                           class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 bg-white">
+                                </div>
+                                <div class="sm:col-span-2">
+                                    <label class="block text-[11px] font-bold text-slate-700 mb-1">Unggah Berkas Pengganti (Opsional, PDF/JPG/PNG)</label>
+                                    <input type="file" name="file_pendukung" accept=".pdf,.jpg,.jpeg,.png"
+                                           class="w-full px-3 py-1.5 text-xs rounded-xl border border-slate-300 bg-white">
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-bold text-slate-700 mb-1">Keterangan / Keperluan *</label>
+                                <textarea name="keperluan" rows="2" required class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 bg-white"><?= e((string) ($doc['keperluan'] ?? '')) ?></textarea>
+                            </div>
+                            <div class="flex justify-end">
+                                <button type="submit" class="px-4 py-2 rounded-xl bg-violet-700 hover:bg-violet-800 text-white text-xs font-bold transition">
+                                    Kirim Ulang Perbaikan
+                                </button>
+                            </div>
+                        </form>
+                    <?php endif; ?>
+
+                    <!-- Timeline Riwayat -->
+                    <?php if (!empty($docLogs)): ?>
+                        <div x-show="showLogs" x-cloak class="pt-3 border-t border-slate-100 space-y-2">
+                            <?php foreach ($docLogs as $lg): ?>
+                                <div class="text-xs border-l-2 border-slate-300 pl-3 py-0.5">
+                                    <span class="font-bold text-slate-800"><?= e(DOC_STATUS_LABELS[$lg['status_ke']] ?? $lg['status_ke']) ?></span>
+                                    <span class="text-slate-400">· <?= e((string) $lg['actor_name']) ?> · <?= e(format_datetime((string) $lg['created_at'])) ?></span>
+                                    <?php if (!empty($lg['catatan'])): ?>
+                                        <p class="text-slate-600 mt-0.5"><?= e((string) $lg['catatan']) ?></p>
+                                    <?php endif; ?>
+                                </div>
+                            <?php endforeach; ?>
+                        </div>
+                    <?php endif; ?>
+                </article>
+            <?php endforeach; ?>
         <?php endif; ?>
-    </div>
+    </section>
 </div>
 
-<?php
-require_once __DIR__ . '/../../templates/footer_sidebar.php';
-require_once __DIR__ . '/../../templates/footer.php';
-?>
+<?php require __DIR__ . '/../../templates/footer_sidebar.php'; ?>
+</main>
+</body>
+</html>

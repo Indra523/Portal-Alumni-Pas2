@@ -213,6 +213,7 @@ function statusBadge(string $status): string {
         'inactive' => '<span class="badge badge-secondary">Tidak Aktif</span>',
         'approved' => '<span class="badge badge-success">Disetujui</span>',
         'menunggu' => '<span class="badge badge-warning">Menunggu</span>',
+        'perlu_perbaikan' => '<span class="badge badge-purple">Perlu Perbaikan</span>',
         'disetujui' => '<span class="badge badge-success">Disetujui</span>',
         'ditolak' => '<span class="badge badge-danger">Ditolak</span>',
         'selesai' => '<span class="badge badge-success">Selesai</span>',

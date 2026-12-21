@@ -1,438 +1,926 @@
 <?php
 /**
  * =====================================================
- * KUESIONER TRACER STUDY ALUMNI
- * Portal Alumni SMK Pasundan 2 Bandung
- * Modern Tailwind CSS & Responsive Multi-Step Form
+ * ALUMNI - TRACER STUDY V2 (KEMENDIKDASMEN STANDAR VOKASI)
  * =====================================================
  */
 
-require_once __DIR__ . '/../../config/config.php';
-require_once __DIR__ . '/../../config/database.php';
-require_once __DIR__ . '/../../config/session.php';
-require_once __DIR__ . '/../../config/csrf.php';
-require_once __DIR__ . '/../../lib/functions.php';
-require_once __DIR__ . '/../../lib/auth.php';
+requireRole('alumni');
+require_once __DIR__ . '/../../lib/tracer_study.php';
 
-// Auth validation
-if (!isLoggedIn()) {
-    setFlash('warning', 'Silakan login terlebih dahulu.');
-    redirect('/login');
-}
-
-$userId = getUserId();
-$userName = getUserName();
 $db = db();
-
-// Get alumni
+$userId = getUserId();
 $alumni = getAlumniByUserId($userId);
+
 if (!$alumni) {
     setFlash('error', 'Profil alumni tidak ditemukan.');
-    redirect('/');
+    redirect('/alumni/dashboard');
 }
 
-// Get active tracer study form
-$activeForm = $db->selectOne("SELECT * FROM tracer_study_forms WHERE status = 'active' ORDER BY id DESC LIMIT 1");
+// Ambil periode aktif terbaru (fallback jika ada query form_id yang masih aktif)
+$requestedFormId = filter_var($_GET['form_id'] ?? '', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+$activeForm = $requestedFormId
+    ? $db->selectOne("SELECT * FROM tracer_study_forms WHERE id = ? AND status = 'active'", [$requestedFormId])
+    : null;
 if (!$activeForm) {
-    // Fallback if none active
-    $activeForm = ['id' => 1, 'tahun_ajaran' => date('Y') . '/' . (date('Y') + 1), 'judul' => 'Tracer Study Alumni'];
+    $activeForm = $db->selectOne("SELECT * FROM tracer_study_forms WHERE status = 'active' ORDER BY tahun_survei DESC, id DESC LIMIT 1");
 }
 
-// Check existing submission
-$existingResponse = $db->selectOne(
-    "SELECT * FROM tracer_study_responses WHERE alumni_id = ? AND form_id = ?",
-    [$alumni['id'], $activeForm['id']]
-);
-$isSubmitted = !empty($existingResponse);
-$savedData = $isSubmitted ? json_decode($existingResponse['response_data'], true) : [];
+$existingResponse = $activeForm ? $db->selectOne(
+    'SELECT * FROM tracer_study_responses WHERE form_id = ? AND alumni_id = ?',
+    [$activeForm['id'], $alumni['id']]
+) : null;
+
+$normExisting = $existingResponse
+    ? tracerNormalizeResponse(array_merge($alumni, $existingResponse), (float) ($activeForm['ump_acuan'] ?? TRACER_DEFAULT_UMP))
+    : null;
+$savedAnswers = $normExisting['answers'] ?? [];
+
+$existingDudi = $existingResponse
+    ? $db->selectOne('SELECT token, status FROM tracer_study_dudi_evaluations WHERE response_id = ?', [$existingResponse['id']])
+    : null;
+
+$defaultGradDate = '';
+if (!empty($savedAnswers['tanggal_lulus'])) {
+    $defaultGradDate = (string) $savedAnswers['tanggal_lulus'];
+} elseif (!empty($alumni['tahun_lulus']) && preg_match('/^\d{4}$/', (string) $alumni['tahun_lulus'])) {
+    $defaultGradDate = $alumni['tahun_lulus'] . '-05-15';
+}
+
+$initKombinasi = $normExisting['kombinasi'] ?? ((string) ($alumni['status_utama'] ?? 'bekerja'));
+if (!isset(TRACER_ACTIVITY_COMBINATIONS[$initKombinasi])) {
+    $initKombinasi = 'bekerja';
+}
+$initIsStudying = in_array($initKombinasi, ['kuliah', 'bekerja_kuliah', 'wirausaha_kuliah'], true);
+$initWorkMode = match ($initKombinasi) {
+    'bekerja', 'bekerja_kuliah' => 'bekerja',
+    'wirausaha', 'wirausaha_kuliah' => 'wirausaha',
+    'mencari_kerja' => 'mencari_kerja',
+    default => 'lainnya',
+};
 
 $errors = [];
+$form = [
+    'is_studying' => $initIsStudying ? '1' : '0',
+    'work_mode' => $initWorkMode,
+    'tanggal_lulus' => $defaultGradDate,
+    'nama_perusahaan' => (string) ($savedAnswers['nama_perusahaan'] ?? ($alumni['nama_perusahaan'] ?? '')),
+    'jenis_instansi' => (string) ($savedAnswers['jenis_instansi'] ?? ''),
+    'jabatan' => (string) ($savedAnswers['jabatan'] ?? ($alumni['posisi'] ?? '')),
+    'bidang_usaha' => (string) ($savedAnswers['bidang_usaha'] ?? ($alumni['bidang_usaha'] ?? '')),
+    'lokasi_kerja' => (string) ($savedAnswers['lokasi_kerja'] ?? ($alumni['alamat_perusahaan'] ?? '')),
+    'tanggal_mulai_kerja' => (string) ($savedAnswers['tanggal_mulai_kerja'] ?? ''),
+    'sumber_info_kerja' => (string) ($savedAnswers['sumber_info_kerja'] ?? ''),
+    'pendapatan_bulanan' => (string) ($savedAnswers['pendapatan_bulanan'] ?? ''),
+    'gaji_range' => (string) ($savedAnswers['gaji_range'] ?? ($alumni['gaji_range'] ?? '')),
+    'kesesuaian_jurusan' => (string) ($normExisting['alignment_key'] ?: ($savedAnswers['kesesuaian_jurusan'] ?? '')),
+    'dudi_nama_penilai' => (string) ($savedAnswers['dudi_nama_penilai'] ?? ''),
+    'dudi_jabatan_penilai' => (string) ($savedAnswers['dudi_jabatan_penilai'] ?? ''),
+    'dudi_email_penilai' => (string) ($savedAnswers['dudi_email_penilai'] ?? ''),
+    'nama_usaha' => (string) ($savedAnswers['nama_usaha'] ?? ($alumni['nama_usaha'] ?? '')),
+    'skala_usaha' => (string) ($savedAnswers['skala_usaha'] ?? ''),
+    'bidang_usaha_wirausaha' => (string) ($savedAnswers['bidang_usaha_wirausaha'] ?? ($savedAnswers['bidang_usaha'] ?? '')),
+    'lokasi_usaha' => (string) ($savedAnswers['lokasi_usaha'] ?? ''),
+    'tanggal_mulai_usaha' => (string) ($savedAnswers['tanggal_mulai_usaha'] ?? ''),
+    'jumlah_karyawan' => (string) ($savedAnswers['jumlah_karyawan'] ?? ''),
+    'keuntungan_bulanan' => (string) ($savedAnswers['keuntungan_bulanan'] ?? ''),
+    'omset' => (string) ($savedAnswers['omset'] ?? ''),
+    'nama_pt' => (string) ($savedAnswers['nama_pt'] ?? ($alumni['nama_pt'] ?? '')),
+    'jenjang_studi' => (string) ($savedAnswers['jenjang_studi'] ?? ($alumni['jenjang'] ?? '')),
+    'prodi' => (string) ($savedAnswers['prodi'] ?? ($alumni['jurusan_pt'] ?? '')),
+    'jalur_biaya' => (string) ($savedAnswers['jalur_biaya'] ?? ''),
+    'tanggal_mulai_kuliah' => (string) ($savedAnswers['tanggal_mulai_kuliah'] ?? ''),
+    'aktif_melamar' => (string) ($savedAnswers['aktif_melamar'] ?? 'ya'),
+    'jumlah_lamaran' => (string) ($savedAnswers['jumlah_lamaran'] ?? ''),
+    'kendala_kerja' => is_array($savedAnswers['kendala_kerja'] ?? null) ? $savedAnswers['kendala_kerja'] : [],
+    'rencana_kegiatan' => (string) ($savedAnswers['rencana_kegiatan'] ?? ''),
+    'waktu_tunggu' => (string) ($savedAnswers['waktu_tunggu'] ?? ''),
+    'pkl_durasi' => (string) ($savedAnswers['pkl_durasi'] ?? ''),
+    'pkl_kesesuaian' => (string) ($savedAnswers['pkl_kesesuaian'] ?? '4'),
+    'sertifikasi_status' => (string) ($savedAnswers['sertifikasi_status'] ?? ''),
+    'sertifikasi_nama' => (string) ($savedAnswers['sertifikasi_nama'] ?? ''),
+    'relevansi_kompetensi' => (string) ($savedAnswers['relevansi_kompetensi'] ?? '4'),
+    'kompetensi_teknis' => (string) ($savedAnswers['kompetensi_teknis'] ?? '4'),
+    'kompetensi_komunikasi' => (string) ($savedAnswers['kompetensi_komunikasi'] ?? '4'),
+    'kompetensi_digital' => (string) ($savedAnswers['kompetensi_digital'] ?? '4'),
+    'kompetensi_sikap' => (string) ($savedAnswers['kompetensi_sikap'] ?? '4'),
+    'saran_kurikulum' => (string) ($savedAnswers['saran_kurikulum'] ?? ''),
+    'testimoni' => (string) ($savedAnswers['testimoni'] ?? ''),
+    'persetujuan_pdp' => !empty($savedAnswers['persetujuan_pdp']) ? '1' : '',
+];
 
-// Handle Form Submission
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
-        setFlash('error', 'Token keamanan tidak valid. Silakan refresh halaman.');
-        redirect('/alumni/tracer-study');
+$cleanMoney = static function (string $val): ?int {
+    $digits = preg_replace('/[^\d]/', '', $val);
+    if ($digits === '' || $digits === null) {
+        return null;
+    }
+    $num = (int) $digits;
+    return $num > 0 ? $num : null;
+};
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && $activeForm) {
+    csrfVerify();
+
+    $form['is_studying'] = ($_POST['is_studying'] ?? '0') === '1' ? '1' : '0';
+    $form['work_mode'] = trim((string) ($_POST['work_mode'] ?? 'lainnya'));
+    if (!in_array($form['work_mode'], ['bekerja', 'wirausaha', 'mencari_kerja', 'lainnya'], true)) {
+        $form['work_mode'] = 'lainnya';
     }
 
-    $status_utama = trim($_POST['status_utama'] ?? '');
-    $waktu_tunggu = trim($_POST['waktu_tunggu'] ?? '< 1 bulan');
-    $kesesuaian = trim($_POST['kesesuaian_jurusan'] ?? 'Sesuai');
-    $relevansi = (int)($_POST['relevansi_kompetensi'] ?? 4);
-    $saran_kurikulum = trim($_POST['saran_kurikulum'] ?? '');
-    $testimoni = trim($_POST['testimoni'] ?? '');
+    $combo = tracerComputeCombination($form['is_studying'] === '1', $form['work_mode']);
+    $kombinasi = $combo['kombinasi'];
+    $primaryStatus = $combo['status_utama'];
 
-    // Conditional Fields
-    $nama_perusahaan = trim($_POST['nama_perusahaan'] ?? '');
-    $posisi = trim($_POST['posisi'] ?? '');
-    $gaji_range = trim($_POST['gaji_range'] ?? '');
-    $alamat_perusahaan = trim($_POST['alamat_perusahaan'] ?? '');
+    $isWorking = in_array($kombinasi, ['bekerja', 'bekerja_kuliah'], true);
+    $isStudying = in_array($kombinasi, ['kuliah', 'bekerja_kuliah', 'wirausaha_kuliah'], true);
+    $isEntrepreneur = in_array($kombinasi, ['wirausaha', 'wirausaha_kuliah'], true);
+    $isSeekingOrOther = in_array($kombinasi, ['mencari_kerja', 'lainnya'], true);
 
-    $nama_pt = trim($_POST['nama_pt'] ?? '');
-    $jurusan_pt = trim($_POST['jurusan_pt'] ?? '');
-    $jenjang = trim($_POST['jenjang'] ?? '');
+    foreach (array_keys($form) as $k) {
+        if ($k === 'is_studying' || $k === 'work_mode') continue;
+        if ($k === 'kendala_kerja') {
+            $rawKendala = is_array($_POST['kendala_kerja'] ?? null) ? $_POST['kendala_kerja'] : [];
+            $form['kendala_kerja'] = array_values(array_filter(
+                array_map('strval', $rawKendala),
+                static fn(string $item): bool => isset(TRACER_SEEK_CONSTRAINTS[$item])
+            ));
+            continue;
+        }
+        if ($k === 'persetujuan_pdp') {
+            $form[$k] = isset($_POST['persetujuan_pdp']) ? '1' : '';
+            continue;
+        }
+        $form[$k] = mb_substr(trim((string) ($_POST[$k] ?? '')), 0, 1500);
+    }
 
-    $nama_usaha = trim($_POST['nama_usaha'] ?? '');
-    $bidang_usaha = trim($_POST['bidang_usaha'] ?? '');
-    $omset = trim($_POST['omset'] ?? '');
+    $isValidDate = static function (string $d): bool {
+        if ($d === '') return false;
+        $dt = DateTimeImmutable::createFromFormat('Y-m-d', $d);
+        return $dt && $dt->format('Y-m-d') === $d;
+    };
 
-    if (empty($status_utama)) {
-        $errors[] = 'Silakan pilih status karir / aktivitas Anda saat ini.';
+    if (!$isValidDate($form['tanggal_lulus'])) {
+        $errors['tanggal_lulus'] = 'Tanggal kelulusan wajib diisi dengan format yang valid.';
+    }
+
+    $pendapatanNum = null;
+    if ($isWorking) {
+        if ($form['nama_perusahaan'] === '') {
+            $errors['nama_perusahaan'] = 'Nama perusahaan / tempat bekerja wajib diisi.';
+        }
+        if ($form['jabatan'] === '') {
+            $errors['jabatan'] = 'Jabatan / posisi pekerjaan wajib diisi.';
+        }
+        if (!$isValidDate($form['tanggal_mulai_kerja'])) {
+            $errors['tanggal_mulai_kerja'] = 'Tanggal mulai bekerja wajib diisi untuk menghitung masa tunggu.';
+        }
+        $pendapatanNum = $cleanMoney($form['pendapatan_bulanan']);
+        if ($pendapatanNum === null) {
+            $errors['pendapatan_bulanan'] = 'Masukkan perkiraan pendapatan bulanan dalam rupiah.';
+        }
+        if ($form['dudi_email_penilai'] !== '' && !filter_var($form['dudi_email_penilai'], FILTER_VALIDATE_EMAIL)) {
+            $errors['dudi_email_penilai'] = 'Format email atasan/HRD tidak valid.';
+        }
+    }
+
+    $keuntunganNum = null;
+    if ($isEntrepreneur) {
+        if ($form['nama_usaha'] === '') {
+            $errors['nama_usaha'] = 'Nama usaha / merek bisnis wajib diisi.';
+        }
+        if (!$isValidDate($form['tanggal_mulai_usaha'])) {
+            $errors['tanggal_mulai_usaha'] = 'Tanggal mulai usaha wajib diisi.';
+        }
+        $keuntunganNum = $cleanMoney($form['keuntungan_bulanan']);
+        if ($keuntunganNum === null) {
+            $errors['keuntungan_bulanan'] = 'Masukkan perkiraan keuntungan bersih bulanan dalam rupiah.';
+        }
+    }
+
+    if ($isStudying) {
+        if ($form['nama_pt'] === '') {
+            $errors['nama_pt'] = 'Nama perguruan tinggi wajib diisi.';
+        }
+        if ($form['prodi'] === '') {
+            $errors['prodi'] = 'Program studi / jurusan kuliah wajib diisi.';
+        }
+    }
+
+    if (($isWorking || $isEntrepreneur || $isStudying) && !isset(TRACER_ALIGNMENT_OPTIONS[$form['kesesuaian_jurusan']])) {
+        $errors['kesesuaian_jurusan'] = 'Pilih tingkat kesesuaian bidang kerja/usaha/studi dengan jurusan SMK.';
+    }
+
+    if (!isset(TRACER_CERTIFICATION_OPTIONS[$form['sertifikasi_status']])) {
+        $errors['sertifikasi_status'] = 'Pilih status kepemilikan sertifikat kompetensi.';
+    }
+
+    if ($form['persetujuan_pdp'] !== '1') {
+        $errors['persetujuan_pdp'] = 'Anda harus menyetujui pernyataan perlindungan data pribadi (UU PDP) sebelum mengirim.';
     }
 
     if (empty($errors)) {
-        // Compile JSON response data
+        $umpVal = (float) ($activeForm['ump_acuan'] ?? TRACER_DEFAULT_UMP);
+        $deriveRange = static function (?int $amount): string {
+            if ($amount === null) return '';
+            if ($amount < 2500000) return '< Rp 2.500.000';
+            if ($amount < 4000000) return 'Rp 2.500.000 - Rp 4.000.000';
+            if ($amount < 6000000) return 'Rp 4.000.000 - Rp 6.000.000';
+            return '> Rp 6.000.000';
+        };
+
+        $gajiRangeStr = $isWorking ? ($form['gaji_range'] !== '' ? $form['gaji_range'] : $deriveRange($pendapatanNum)) : $form['gaji_range'];
+        $omsetStr = $isEntrepreneur ? ($form['omset'] !== '' ? $form['omset'] : $deriveRange($keuntunganNum)) : $form['omset'];
+
+        $startDateForWait = $isWorking ? $form['tanggal_mulai_kerja'] : ($isEntrepreneur ? $form['tanggal_mulai_usaha'] : null);
+        $waitCalc = tracerComputeWaitMonths($form['tanggal_lulus'], $startDateForWait, null);
+        $waitLabelCat = $waitCalc['months'] === null ? $form['waktu_tunggu'] : match (true) {
+            $waitCalc['months'] <= 0.1 => 'Langsung bekerja sebelum lulus',
+            $waitCalc['months'] < 1.0 => '< 1 bulan',
+            $waitCalc['months'] <= 3.0 => '1 - 3 bulan',
+            $waitCalc['months'] <= 6.0 => '3 - 6 bulan',
+            default => '> 6 bulan',
+        };
+
+        $clampRating = static fn(string $v): int => max(1, min(5, (int) ($v !== '' ? $v : 4)));
+
         $responseData = [
-            'tahun_ajaran' => $activeForm['tahun_ajaran'],
-            'status_utama' => $status_utama,
-            'waktu_tunggu' => $waktu_tunggu,
-            'kesesuaian_jurusan' => $kesesuaian,
-            'relevansi_kompetensi' => $relevansi,
-            'saran_kurikulum' => $saran_kurikulum,
-            'testimoni' => $testimoni,
-            'nama_perusahaan' => $nama_perusahaan,
-            'posisi' => $posisi,
-            'gaji_range' => $gaji_range,
-            'alamat_perusahaan' => $alamat_perusahaan,
-            'nama_pt' => $nama_pt,
-            'jurusan_pt' => $jurusan_pt,
-            'jenjang' => $jenjang,
-            'nama_usaha' => $nama_usaha,
-            'bidang_usaha' => $bidang_usaha,
-            'omset' => $omset,
-            'submitted_at' => date('Y-m-d H:i:s')
+            'schema_version' => TRACER_SCHEMA_VERSION,
+            'tahun_survei' => (int) ($activeForm['tahun_survei'] ?? date('Y')),
+            'aktivitas_kombinasi' => $kombinasi,
+            'sedang_studi' => $isStudying,
+            'mode_kerja' => $form['work_mode'],
+            'status_utama' => $primaryStatus,
+            'tanggal_lulus' => $form['tanggal_lulus'],
+
+            // Pekerjaan
+            'nama_perusahaan' => $isWorking ? $form['nama_perusahaan'] : null,
+            'jenis_instansi' => $isWorking ? ($form['jenis_instansi'] ?: null) : null,
+            'jabatan' => $isWorking ? $form['jabatan'] : null,
+            'bidang_usaha' => $isWorking ? ($form['bidang_usaha'] ?: null) : ($isEntrepreneur ? ($form['bidang_usaha_wirausaha'] ?: null) : null),
+            'lokasi_kerja' => $isWorking ? ($form['lokasi_kerja'] ?: null) : null,
+            'tanggal_mulai_kerja' => $isWorking ? $form['tanggal_mulai_kerja'] : null,
+            'sumber_info_kerja' => $isWorking ? ($form['sumber_info_kerja'] ?: null) : null,
+            'pendapatan_bulanan' => $isWorking ? $pendapatanNum : null,
+            'gaji_range' => $isWorking ? ($gajiRangeStr ?: null) : null,
+
+            // DUDI evaluator contact (dipakai membuat tautan token terpisah)
+            'dudi_nama_penilai' => $isWorking ? ($form['dudi_nama_penilai'] ?: null) : null,
+            'dudi_jabatan_penilai' => $isWorking ? ($form['dudi_jabatan_penilai'] ?: null) : null,
+            'dudi_email_penilai' => $isWorking ? ($form['dudi_email_penilai'] ?: null) : null,
+
+            // Wirausaha
+            'nama_usaha' => $isEntrepreneur ? $form['nama_usaha'] : null,
+            'skala_usaha' => $isEntrepreneur ? ($form['skala_usaha'] ?: null) : null,
+            'bidang_usaha_wirausaha' => $isEntrepreneur ? ($form['bidang_usaha_wirausaha'] ?: null) : null,
+            'lokasi_usaha' => $isEntrepreneur ? ($form['lokasi_usaha'] ?: null) : null,
+            'tanggal_mulai_usaha' => $isEntrepreneur ? $form['tanggal_mulai_usaha'] : null,
+            'jumlah_karyawan' => $isEntrepreneur && $form['jumlah_karyawan'] !== '' ? max(0, (int) $form['jumlah_karyawan']) : null,
+            'keuntungan_bulanan' => $isEntrepreneur ? $keuntunganNum : null,
+            'omset' => $isEntrepreneur ? ($omsetStr ?: null) : null,
+
+            // Pendidikan lanjut
+            'nama_pt' => $isStudying ? $form['nama_pt'] : null,
+            'jenjang_studi' => $isStudying ? ($form['jenjang_studi'] ?: null) : null,
+            'prodi' => $isStudying ? $form['prodi'] : null,
+            'jalur_biaya' => $isStudying ? ($form['jalur_biaya'] ?: null) : null,
+            'tanggal_mulai_kuliah' => $isStudying ? ($form['tanggal_mulai_kuliah'] ?: null) : null,
+
+            // Pencarian kerja / lainnya
+            'aktif_melamar' => $isSeekingOrOther ? $form['aktif_melamar'] : null,
+            'jumlah_lamaran' => $isSeekingOrOther && $form['jumlah_lamaran'] !== '' ? max(0, (int) $form['jumlah_lamaran']) : null,
+            'kendala_kerja' => $isSeekingOrOther ? $form['kendala_kerja'] : [],
+            'rencana_kegiatan' => $isSeekingOrOther ? ($form['rencana_kegiatan'] ?: null) : null,
+
+            // Masa tunggu, keselarasan, sertifikasi, PKL & kompetensi
+            'waktu_tunggu' => $waitLabelCat ?: null,
+            'kesesuaian_jurusan' => ($isWorking || $isEntrepreneur || $isStudying) ? $form['kesesuaian_jurusan'] : null,
+            'pkl_durasi' => $form['pkl_durasi'] ?: null,
+            'pkl_kesesuaian' => $clampRating($form['pkl_kesesuaian']),
+            'sertifikasi_status' => $form['sertifikasi_status'],
+            'sertifikasi_nama' => $form['sertifikasi_nama'] ?: null,
+            'relevansi_kompetensi' => $clampRating($form['relevansi_kompetensi']),
+            'kompetensi_teknis' => $clampRating($form['kompetensi_teknis']),
+            'kompetensi_komunikasi' => $clampRating($form['kompetensi_komunikasi']),
+            'kompetensi_digital' => $clampRating($form['kompetensi_digital']),
+            'kompetensi_sikap' => $clampRating($form['kompetensi_sikap']),
+
+            // Saran & testimoni
+            'saran_kurikulum' => $form['saran_kurikulum'] ?: null,
+            'testimoni' => $form['testimoni'] ?: null,
+            'persetujuan_pdp' => true,
+            'persetujuan_pdp_at' => date('c'),
         ];
 
         $jsonPayload = json_encode($responseData, JSON_UNESCAPED_UNICODE);
 
-        if ($isSubmitted) {
+        $db->beginTransaction();
+        try {
+            if ($existingResponse) {
+                $db->update(
+                    'UPDATE tracer_study_responses SET schema_version = ?, response_data = ?, updated_at = NOW() WHERE id = ?',
+                    [TRACER_SCHEMA_VERSION, $jsonPayload, $existingResponse['id']]
+                );
+                $responseId = (int) $existingResponse['id'];
+            } else {
+                $responseId = $db->insert(
+                    'INSERT INTO tracer_study_responses (form_id, alumni_id, schema_version, response_data, submitted_at, updated_at)
+                     VALUES (?, ?, ?, ?, NOW(), NOW())',
+                    [$activeForm['id'], $alumni['id'], TRACER_SCHEMA_VERSION, $jsonPayload]
+                );
+            }
+
+            // Sinkronisasi ringkas ke tabel alumni (memastikan ENUM status_utama & kolom skema kompatibel)
             $db->update(
-                "UPDATE tracer_study_responses SET response_data = ?, submitted_at = NOW() WHERE alumni_id = ? AND form_id = ?",
-                [$jsonPayload, $alumni['id'], $activeForm['id']]
+                'UPDATE alumni SET
+                    status_utama = ?,
+                    nama_perusahaan = ?,
+                    posisi = ?,
+                    alamat_perusahaan = ?,
+                    gaji_range = ?,
+                    nama_pt = ?,
+                    jurusan_pt = ?,
+                    jenjang = ?,
+                    nama_usaha = ?,
+                    bidang_usaha = ?,
+                    omset = ?,
+                    relevansi_kompetensi = ?,
+                    testimoni = ?,
+                    updated_at = NOW()
+                 WHERE id = ?',
+                [
+                    $primaryStatus,
+                    $responseData['nama_perusahaan'],
+                    $responseData['jabatan'],
+                    $responseData['lokasi_kerja'],
+                    $responseData['gaji_range'],
+                    $responseData['nama_pt'],
+                    $responseData['prodi'],
+                    $responseData['jenjang_studi'],
+                    $responseData['nama_usaha'],
+                    $responseData['bidang_usaha'],
+                    $responseData['omset'],
+                    $responseData['relevansi_kompetensi'],
+                    $responseData['testimoni'],
+                    $alumni['id'],
+                ]
             );
-        } else {
-            $db->insert(
-                "INSERT INTO tracer_study_responses (alumni_id, form_id, response_data, submitted_at) VALUES (?, ?, ?, NOW())",
-                [$alumni['id'], $activeForm['id'], $jsonPayload]
-            );
+
+            if ($isWorking) {
+                tracerEnsureDudiInvite(
+                    $db,
+                    $responseId,
+                    (int) $activeForm['id'],
+                    (int) $alumni['id'],
+                    $form['nama_perusahaan'],
+                    $form['dudi_nama_penilai'],
+                    $form['dudi_jabatan_penilai'],
+                    $form['dudi_email_penilai']
+                );
+            }
+
+            $db->commit();
+        } catch (Throwable $e) {
+            $db->rollback();
+            throw $e;
         }
 
-        // Synchronize with alumni table
-        $db->update("
-            UPDATE alumni SET
-                status_utama = ?,
-                nama_perusahaan = ?,
-                posisi = ?,
-                gaji_range = ?,
-                alamat_perusahaan = ?,
-                nama_pt = ?,
-                jurusan_pt = ?,
-                jenjang = ?,
-                nama_usaha = ?,
-                bidang_usaha = ?,
-                omset = ?,
-                relevansi_kompetensi = ?,
-                testimoni = ?,
-                updated_at = NOW()
-            WHERE id = ?
-        ", [
-            $status_utama,
-            $nama_perusahaan ?: null,
-            $posisi ?: null,
-            $gaji_range ?: null,
-            $alamat_perusahaan ?: null,
-            $nama_pt ?: null,
-            $jurusan_pt ?: null,
-            $jenjang ?: null,
-            $nama_usaha ?: null,
-            $bidang_usaha ?: null,
-            $omset ?: null,
-            $relevansi,
-            $testimoni ?: null,
-            $alumni['id']
-        ]);
-
-        logActivity($userId, 'Isi Tracer Study', "Form {$activeForm['tahun_ajaran']}: Status {$status_utama}");
-        setFlash('success', 'Terima kasih! Respon Tracer Study Anda telah berhasil disimpan dan disinkronkan ke sistem.');
-        redirect('/alumni/tracer-study');
+        logActivity($userId, 'submit_tracer_v2', "Periode ID: {$activeForm['id']}, Kombinasi: {$kombinasi}");
+        setFlash('success', $existingResponse
+            ? 'Jawaban Tracer Study Anda berhasil diperbarui.'
+            : 'Terima kasih! Jawaban Tracer Study berhasil disimpan.'
+        );
+        redirect('/alumni/tracer-study/hasil?form_id=' . (int) $activeForm['id']);
     }
 }
 
-// Initial status for Alpine model
-$currentStatus = $savedData['status_utama'] ?? $alumni['status_utama'] ?? '';
-$csrfToken = generateCsrfToken();
 $pageTitle = 'Tracer Study Alumni';
-$pageSubtitle = 'Form pelacakan jejak karir dan evaluasi kurikulum alumni SMK Pasundan 2 Bandung';
+$pageSubtitle = 'Kuesioner Penelusuran Lulusan Vokasi SMK Pasundan 2 Bandung';
 ?>
-<?php require_once __DIR__ . '/../../templates/header.php'; ?>
-<?php require_once __DIR__ . '/../../templates/sidebar.php'; ?>
+<?php require __DIR__ . '/../../templates/header.php'; ?>
+<?php require __DIR__ . '/../../templates/sidebar.php'; ?>
 
-<!-- Content Area Inside Sidebar Container -->
-<div class="max-w-3xl space-y-8" x-data="{ status: '<?= e($currentStatus) ?>' }">
-
-    <!-- Active Form Banner -->
-    <div class="bg-gradient-to-r from-primary-900 via-primary-800 to-slate-900 rounded-3xl p-6 sm:p-7 text-white shadow-lg border border-primary-800">
-        <div class="flex items-start justify-between gap-4">
-            <div>
-                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 text-xs font-semibold mb-2">
-                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
-                    Kuesioner Aktif Tahun Ajaran <?= e($activeForm['tahun_ajaran']) ?>
-                </div>
-                <h2 class="text-xl sm:text-2xl font-black text-white">
-                    <?= e($activeForm['judul'] ?? 'Tracer Study SMK Pasundan 2') ?>
-                </h2>
-                <p class="text-xs sm:text-sm text-slate-300 mt-1 max-w-xl leading-relaxed">
-                    Data yang Anda berikan dilindungi kerahasiaannya dan digunakan semata-mata untuk peningkatan mutu pendidikan, kurikulum kejuruan, dan akreditasi sekolah.
-                </p>
+<?php if (!$activeForm): ?>
+    <div class="max-w-3xl mx-auto">
+        <div class="bg-white rounded-3xl border border-slate-200 p-8 sm:p-10 text-center shadow-xs">
+            <div class="w-16 h-16 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-4">
+                <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
             </div>
-            <?php if ($isSubmitted): ?>
-                <div class="hidden sm:flex flex-col items-center justify-center p-3 rounded-2xl bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 flex-shrink-0">
-                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
-                    </svg>
-                    <span class="text-[10px] font-bold uppercase mt-1">Sudah Diisi</span>
-                </div>
-            <?php endif; ?>
+            <h2 class="text-xl font-extrabold text-slate-900">Periode Tracer Study Belum Dibuka</h2>
+            <p class="text-sm text-slate-500 mt-2 max-w-md mx-auto">
+                Saat ini belum ada periode survei Tracer Study yang aktif. Silakan cek kembali berkala atau lihat riwayat pengisian Anda sebelumnya.
+            </p>
+            <div class="mt-6 flex flex-wrap justify-center gap-3">
+                <a href="<?= base_url('/alumni/tracer-study/hasil') ?>" class="px-5 py-2.5 bg-primary-600 text-white text-xs font-bold rounded-xl hover:bg-primary-700 transition">Lihat Riwayat Respons</a>
+                <a href="<?= base_url('/alumni/dashboard') ?>" class="px-5 py-2.5 bg-slate-100 text-slate-700 text-xs font-bold rounded-xl hover:bg-slate-200 transition">Kembali ke Dashboard</a>
+            </div>
         </div>
     </div>
+<?php else: ?>
+    <?php
+    $umpDisplay = format_rupiah((float) ($activeForm['ump_acuan'] ?? TRACER_DEFAULT_UMP));
+    $targetInfo = !empty($activeForm['target_tahun_lulus'])
+        ? 'Target Angkatan: ' . e((string) $activeForm['target_tahun_lulus'])
+        : 'Seluruh Angkatan Lulusan';
+    ?>
+    <div class="max-w-4xl mx-auto space-y-6"
+         x-data="{
+             isStudying: <?= $form['is_studying'] === '1' ? 'true' : 'false' ?>,
+             workMode: '<?= e($form['work_mode']) ?>',
+             get isWorking() { return this.workMode === 'bekerja'; },
+             get isEntrepreneur() { return this.workMode === 'wirausaha'; },
+             get isSeekingOrOther() { return !this.isStudying && (this.workMode === 'mencari_kerja' || this.workMode === 'lainnya'); },
+             get hasAlignment() { return this.isStudying || this.isWorking || this.isEntrepreneur; }
+         }">
 
-    <!-- Submission Status Banner if Already Submitted -->
-    <?php if ($isSubmitted): ?>
-        <div class="bg-emerald-50 border border-emerald-200/80 rounded-3xl p-5 flex items-center justify-between shadow-xs">
-            <div class="flex items-center gap-3.5">
-                <div class="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center flex-shrink-0 shadow-sm">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
-                    </svg>
-                </div>
+        <!-- Header & Period Info -->
+        <div class="rounded-3xl p-6 sm:p-8 text-white shadow-lg" style="background: linear-gradient(135deg, #174fd3 0%, #0f172a 100%);">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
-                    <h4 class="font-bold text-sm text-slate-900">Anda telah berpartisipasi dalam Tracer Study ini</h4>
-                    <p class="text-xs text-slate-500">Terakhir dikirim pada: <?= format_datetime($existingResponse['submitted_at']) ?>. Anda tetap dapat memperbarui respon jika ada perubahan karir.</p>
+                    <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 text-xs font-semibold mb-3">
+                        <span>Periode <?= e((string) $activeForm['tahun_ajaran']) ?></span>
+                        <span>•</span>
+                        <span>Survei <?= (int) ($activeForm['tahun_survei'] ?? date('Y')) ?></span>
+                    </div>
+                    <h2 class="text-xl sm:text-2xl font-extrabold"><?= e((string) $activeForm['judul']) ?></h2>
+                    <p class="text-xs sm:text-sm text-blue-100/90 mt-1.5 leading-relaxed">
+                        Instrumen Tracer Study Vokasi mengacu pada standar Kemendikdasmen, Perpres No. 68/2022, Perdirjen Vokasi No. 24/2023, dan Rapor Pendidikan SMK.
+                    </p>
+                </div>
+                <div class="flex flex-col items-start sm:items-end gap-2 flex-shrink-0">
+                    <span class="px-3 py-1.5 rounded-xl bg-white/10 text-xs font-semibold border border-white/15"><?= $targetInfo ?></span>
+                    <?php if ($existingResponse): ?>
+                        <a href="<?= base_url('/alumni/tracer-study/hasil?form_id=' . (int) $activeForm['id']) ?>" class="text-xs font-bold text-emerald-300 hover:underline">
+                            Lihat Ringkasan Jawaban Saya &rarr;
+                        </a>
+                    <?php endif; ?>
                 </div>
             </div>
         </div>
-    <?php endif; ?>
 
-    <!-- Errors Alert -->
-    <?php if (!empty($errors)): ?>
-        <div class="bg-rose-50 border border-rose-200 text-rose-700 rounded-2xl p-4 shadow-xs">
-            <ul class="list-disc list-inside text-xs space-y-1">
-                <?php foreach ($errors as $err): ?>
-                    <li><?= e($err) ?></li>
-                <?php endforeach; ?>
-            </ul>
-        </div>
-    <?php endif; ?>
-
-    <!-- TRACER STUDY QUESTIONNAIRE FORM -->
-    <div class="bg-white rounded-3xl p-7 sm:p-9 border border-slate-200/90 shadow-xs">
-        <form method="POST" action="" class="space-y-8">
-            <input type="hidden" name="csrf_token" value="<?= e($csrfToken) ?>">
-
-            <!-- BAGIAN 1: STATUS UTAMA -->
-            <div class="space-y-4">
-                <div class="flex items-center gap-3">
-                    <span class="w-7 h-7 rounded-xl bg-primary-100 text-primary-700 flex items-center justify-center font-black text-xs">1</span>
-                    <h3 class="text-base font-bold text-slate-900">Apa status atau aktivitas utama Anda saat ini?</h3>
-                </div>
-
-                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
-                    <label class="flex flex-col items-center p-4 rounded-2xl border-2 cursor-pointer transition-all text-center"
-                           :class="status === 'bekerja' ? 'border-emerald-500 bg-emerald-50/50 shadow-xs' : 'border-slate-200 hover:border-slate-300 bg-white'">
-                        <input type="radio" name="status_utama" value="bekerja" x-model="status" class="sr-only">
-                        <span class="text-2xl mb-1">💼</span>
-                        <span class="text-xs font-bold text-slate-900">Bekerja</span>
-                    </label>
-
-                    <label class="flex flex-col items-center p-4 rounded-2xl border-2 cursor-pointer transition-all text-center"
-                           :class="status === 'kuliah' ? 'border-blue-500 bg-blue-50/50 shadow-xs' : 'border-slate-200 hover:border-slate-300 bg-white'">
-                        <input type="radio" name="status_utama" value="kuliah" x-model="status" class="sr-only">
-                        <span class="text-2xl mb-1">🎓</span>
-                        <span class="text-xs font-bold text-slate-900">Kuliah</span>
-                    </label>
-
-                    <label class="flex flex-col items-center p-4 rounded-2xl border-2 cursor-pointer transition-all text-center"
-                           :class="status === 'wirausaha' ? 'border-purple-500 bg-purple-50/50 shadow-xs' : 'border-slate-200 hover:border-slate-300 bg-white'">
-                        <input type="radio" name="status_utama" value="wirausaha" x-model="status" class="sr-only">
-                        <span class="text-2xl mb-1">🚀</span>
-                        <span class="text-xs font-bold text-slate-900">Wirausaha</span>
-                    </label>
-
-                    <label class="flex flex-col items-center p-4 rounded-2xl border-2 cursor-pointer transition-all text-center"
-                           :class="status === 'mencari_kerja' ? 'border-amber-500 bg-amber-50/50 shadow-xs' : 'border-slate-200 hover:border-slate-300 bg-white'">
-                        <input type="radio" name="status_utama" value="mencari_kerja" x-model="status" class="sr-only">
-                        <span class="text-2xl mb-1">🔍</span>
-                        <span class="text-xs font-bold text-slate-900">Mencari Kerja</span>
-                    </label>
-                </div>
+        <?php if (!empty($errors)): ?>
+            <div class="bg-rose-50 border border-rose-200 text-rose-800 rounded-2xl p-4 text-sm">
+                <p class="font-bold mb-1">Periksa kembali isian berikut:</p>
+                <ul class="list-disc pl-5 space-y-0.5 text-xs">
+                    <?php foreach ($errors as $err): ?>
+                        <li><?= e($err) ?></li>
+                    <?php endforeach; ?>
+                </ul>
             </div>
+        <?php endif; ?>
 
-            <!-- BAGIAN 2: RINCIAN AKTIVITAS KONDISIONAL -->
-            <div x-show="status === 'bekerja'" class="p-5 rounded-2xl bg-emerald-50/40 border border-emerald-100 space-y-4">
-                <h4 class="text-xs font-bold uppercase tracking-wider text-emerald-800">Detail Tempat Kerja</h4>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <form method="POST" action="" class="space-y-6" novalidate>
+            <?= csrfField() ?>
+
+            <!-- Identitas Singkat Terverifikasi -->
+            <section class="bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-6 shadow-xs">
+                <div class="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                        <label class="block text-xs font-bold text-slate-700 mb-1">Nama Perusahaan / Kantor</label>
-                        <input type="text" name="nama_perusahaan" value="<?= e($savedData['nama_perusahaan'] ?? $alumni['nama_perusahaan'] ?? '') ?>" placeholder="PT..."
-                               class="w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:ring-1 focus:ring-emerald-600">
+                        <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Identitas Responden</p>
+                        <h3 class="text-base font-bold text-slate-900 mt-0.5"><?= e((string) $alumni['nama_lengkap']) ?></h3>
+                        <p class="text-xs text-slate-500 mt-0.5">
+                            <?= e((string) ($alumni['jurusan'] ?: '-')) ?> · Angkatan Lulus <?= e((string) ($alumni['tahun_lulus'] ?: '-')) ?>
+                            <?= !empty($alumni['nisn']) ? ' · NISN ' . e((string) $alumni['nisn']) : '' ?>
+                        </p>
                     </div>
-                    <div>
-                        <label class="block text-xs font-bold text-slate-700 mb-1">Posisi / Jabatan</label>
-                        <input type="text" name="posisi" value="<?= e($savedData['posisi'] ?? $alumni['posisi'] ?? '') ?>" placeholder="Staff..."
-                               class="w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:ring-1 focus:ring-emerald-600">
+                    <div class="w-full sm:w-56">
+                        <label for="tanggal_lulus" class="block text-xs font-bold text-slate-700 mb-1">Tanggal Lulus (Ijazah / SKL) *</label>
+                        <input id="tanggal_lulus" name="tanggal_lulus" type="date" value="<?= e($form['tanggal_lulus']) ?>" required
+                               class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 focus:ring-2 focus:ring-primary-500 focus:border-primary-500">
                     </div>
                 </div>
+            </section>
+
+            <!-- BLOK 1: AKTIVITAS KOMBINASI ALUMNI -->
+            <section class="bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-7 shadow-xs space-y-5">
+                <div class="flex items-start gap-3">
+                    <span class="w-8 h-8 rounded-xl bg-primary-600 text-white text-sm font-extrabold flex items-center justify-center flex-shrink-0">1</span>
+                    <div>
+                        <h3 class="text-lg font-extrabold text-slate-900">Aktivitas Utama &amp; Kombinasi Setelah Lulus</h3>
+                        <p class="text-xs text-slate-500 mt-0.5">Anda dapat mengombinasikan status pendidikan lanjut (kuliah) dengan bekerja atau berwirausaha.</p>
+                    </div>
+                </div>
+
+                <!-- Sub-tanya A: Apakah sedang melanjutkan pendidikan? -->
+                <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3">
+                    <label class="block text-sm font-bold text-slate-800">Apakah Anda saat ini sedang melanjutkan pendidikan tinggi (kuliah / akademi / vokasi lanjutan)?</label>
+                    <input type="hidden" name="is_studying" :value="isStudying ? '1' : '0'">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <button type="button" @click="isStudying = true"
+                                :class="isStudying ? 'border-primary-600 bg-primary-50 text-primary-900 ring-2 ring-primary-200' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'"
+                                class="text-left p-3.5 rounded-xl border transition">
+                            <span class="block text-sm font-bold">Ya, sedang kuliah</span>
+                            <span class="block text-xs text-slate-500 mt-0.5">D1–D4, S1, atau program pendidikan lanjut lainnya</span>
+                        </button>
+                        <button type="button" @click="isStudying = false"
+                                :class="!isStudying ? 'border-primary-600 bg-primary-50 text-primary-900 ring-2 ring-primary-200' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'"
+                                class="text-left p-3.5 rounded-xl border transition">
+                            <span class="block text-sm font-bold">Tidak kuliah saat ini</span>
+                            <span class="block text-xs text-slate-500 mt-0.5">Fokus bekerja, berwirausaha, atau mencari peluang</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Sub-tanya B: Aktivitas Ekonomi / Pekerjaan -->
+                <div class="space-y-2.5">
+                    <label class="block text-sm font-bold text-slate-800">Aktivitas pekerjaan atau kegiatan ekonomi saat ini *</label>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <label class="cursor-pointer p-4 rounded-2xl border transition flex items-start gap-3"
+                               :class="workMode === 'bekerja' ? 'border-primary-600 bg-primary-50/70 ring-2 ring-primary-200' : 'border-slate-200 hover:border-slate-300'">
+                            <input type="radio" name="work_mode" value="bekerja" x-model="workMode" class="mt-1 text-primary-600">
+                            <span>
+                                <span class="block text-sm font-bold text-slate-900">Bekerja / Karyawan</span>
+                                <span class="block text-xs text-slate-500">Bekerja penuh waktu, paruh waktu, kontrak, atau magang berpenghasilan</span>
+                            </span>
+                        </label>
+                        <label class="cursor-pointer p-4 rounded-2xl border transition flex items-start gap-3"
+                               :class="workMode === 'wirausaha' ? 'border-primary-600 bg-primary-50/70 ring-2 ring-primary-200' : 'border-slate-200 hover:border-slate-300'">
+                            <input type="radio" name="work_mode" value="wirausaha" x-model="workMode" class="mt-1 text-primary-600">
+                            <span>
+                                <span class="block text-sm font-bold text-slate-900">Berwirausaha / Usaha Mandiri</span>
+                                <span class="block text-xs text-slate-500">Memiliki usaha sendiri, UMKM, atau pekerja lepas (freelance)</span>
+                            </span>
+                        </label>
+                        <label class="cursor-pointer p-4 rounded-2xl border transition flex items-start gap-3"
+                               :class="workMode === 'mencari_kerja' ? 'border-primary-600 bg-primary-50/70 ring-2 ring-primary-200' : 'border-slate-200 hover:border-slate-300'">
+                            <input type="radio" name="work_mode" value="mencari_kerja" x-model="workMode" class="mt-1 text-primary-600">
+                            <span>
+                                <span class="block text-sm font-bold text-slate-900">Sedang Mencari Kerja</span>
+                                <span class="block text-xs text-slate-500">Aktif melamar pekerjaan atau menunggu panggilan seleksi</span>
+                            </span>
+                        </label>
+                        <label class="cursor-pointer p-4 rounded-2xl border transition flex items-start gap-3"
+                               :class="workMode === 'lainnya' ? 'border-primary-600 bg-primary-50/70 ring-2 ring-primary-200' : 'border-slate-200 hover:border-slate-300'">
+                            <input type="radio" name="work_mode" value="lainnya" x-model="workMode" class="mt-1 text-primary-600">
+                            <span>
+                                <span class="block text-sm font-bold text-slate-900" x-text="isStudying ? 'Fokus Kuliah Saja (Tidak bekerja/usaha)' : 'Lainnya / Belum Bekerja'"></span>
+                                <span class="block text-xs text-slate-500">Mengikuti pelatihan, kursus, atau kegiatan keluarga/lainnya</span>
+                            </span>
+                        </label>
+                    </div>
+                </div>
+            </section>
+
+            <!-- BLOK 2: DETAIL CABANG AKTIVITAS -->
+            <section class="bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-7 shadow-xs space-y-6">
+                <div class="flex items-start gap-3">
+                    <span class="w-8 h-8 rounded-xl bg-primary-600 text-white text-sm font-extrabold flex items-center justify-center flex-shrink-0">2</span>
+                    <div>
+                        <h3 class="text-lg font-extrabold text-slate-900">Detail Pekerjaan, Wirausaha, Studi, atau Pencarian Kerja</h3>
+                        <p class="text-xs text-slate-500 mt-0.5">Bagian yang ditampilkan menyesuaikan pilihan kombinasi aktivitas Anda di atas.</p>
+                    </div>
+                </div>
+
+                <!-- 2A. Cabang Pekerjaan -->
+                <div x-show="isWorking" x-cloak class="space-y-4 p-5 rounded-2xl border border-blue-200 bg-blue-50/30">
+                    <h4 class="font-bold text-slate-900 text-sm uppercase tracking-wider text-primary-700">Detail Pekerjaan</h4>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label for="nama_perusahaan" class="block text-xs font-bold text-slate-700 mb-1">Nama Perusahaan / Instansi *</label>
+                            <input id="nama_perusahaan" name="nama_perusahaan" type="text" value="<?= e($form['nama_perusahaan']) ?>" :required="isWorking"
+                                   placeholder="Contoh: PT Telkom Akses Bandung"
+                                   class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-white">
+                        </div>
+                        <div>
+                            <label for="jenis_instansi" class="block text-xs font-bold text-slate-700 mb-1">Jenis Perusahaan / Instansi</label>
+                            <select id="jenis_instansi" name="jenis_instansi" class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-white">
+                                <option value="">-- Pilih Jenis Instansi --</option>
+                                <?php foreach (TRACER_INSTITUTION_TYPES as $k => $lbl): ?>
+                                    <option value="<?= e($k) ?>" <?= $form['jenis_instansi'] === $k ? 'selected' : '' ?>><?= e($lbl) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="jabatan" class="block text-xs font-bold text-slate-700 mb-1">Jabatan / Posisi *</label>
+                            <input id="jabatan" name="jabatan" type="text" value="<?= e($form['jabatan']) ?>" :required="isWorking"
+                                   placeholder="Contoh: Teknisi Jaringan / Operator Produksi"
+                                   class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-white">
+                        </div>
+                        <div>
+                            <label for="bidang_usaha" class="block text-xs font-bold text-slate-700 mb-1">Sektor / Bidang Usaha</label>
+                            <input id="bidang_usaha" name="bidang_usaha" type="text" value="<?= e($form['bidang_usaha']) ?>"
+                                   placeholder="Contoh: Telekomunikasi / Manufaktur Otomotif"
+                                   class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-white">
+                        </div>
+                        <div>
+                            <label for="lokasi_kerja" class="block text-xs font-bold text-slate-700 mb-1">Kota / Kabupaten Tempat Kerja</label>
+                            <input id="lokasi_kerja" name="lokasi_kerja" type="text" value="<?= e($form['lokasi_kerja']) ?>"
+                                   placeholder="Contoh: Kota Bandung"
+                                   class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-white">
+                        </div>
+                        <div>
+                            <label for="tanggal_mulai_kerja" class="block text-xs font-bold text-slate-700 mb-1">Tanggal Mulai Bekerja *</label>
+                            <input id="tanggal_mulai_kerja" name="tanggal_mulai_kerja" type="date" value="<?= e($form['tanggal_mulai_kerja']) ?>" :required="isWorking"
+                                   class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-white">
+                        </div>
+                        <div>
+                            <label for="sumber_info_kerja" class="block text-xs font-bold text-slate-700 mb-1">Sumber Informasi Lowongan</label>
+                            <select id="sumber_info_kerja" name="sumber_info_kerja" class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-white">
+                                <option value="">-- Pilih Sumber --</option>
+                                <?php foreach (TRACER_JOB_SOURCE_OPTIONS as $k => $lbl): ?>
+                                    <option value="<?= e($k) ?>" <?= $form['sumber_info_kerja'] === $k ? 'selected' : '' ?>><?= e($lbl) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="pendapatan_bulanan" class="block text-xs font-bold text-slate-700 mb-1">Pendapatan Bulanan Rata-rata (Rp) *</label>
+                            <input id="pendapatan_bulanan" name="pendapatan_bulanan" type="number" min="100000" step="50000"
+                                   value="<?= e($form['pendapatan_bulanan']) ?>" :required="isWorking"
+                                   placeholder="Contoh: 3500000"
+                                   class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-white">
+                            <p class="text-[11px] text-slate-500 mt-1">Acuan UMP periode ini: <?= e($umpDisplay) ?></p>
+                        </div>
+                    </div>
+
+                    <!-- Kontak Atasan/HRD untuk Survei Kepuasan DUDI -->
+                    <div class="pt-4 mt-2 border-t border-blue-200/80 space-y-3">
+                        <div>
+                            <h5 class="text-xs font-extrabold uppercase tracking-wider text-slate-700">Penilai DUDI / Atasan Langsung (Opsional)</h5>
+                            <p class="text-xs text-slate-500 mt-0.5">Setelah Anda menyimpan formulir, sistem akan membuat tautan evaluasi kepuasan DUDI khusus (tanpa menampilkan NIK/NISN/gaji Anda).</p>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div>
+                                <label for="dudi_nama_penilai" class="block text-xs font-semibold text-slate-700 mb-1">Nama Atasan / HRD</label>
+                                <input id="dudi_nama_penilai" name="dudi_nama_penilai" type="text" value="<?= e($form['dudi_nama_penilai']) ?>" placeholder="Contoh: Bpk. Hendra"
+                                       class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 bg-white">
+                            </div>
+                            <div>
+                                <label for="dudi_jabatan_penilai" class="block text-xs font-semibold text-slate-700 mb-1">Jabatan Penilai</label>
+                                <input id="dudi_jabatan_penilai" name="dudi_jabatan_penilai" type="text" value="<?= e($form['dudi_jabatan_penilai']) ?>" placeholder="Supervisor / HRD"
+                                       class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 bg-white">
+                            </div>
+                            <div>
+                                <label for="dudi_email_penilai" class="block text-xs font-semibold text-slate-700 mb-1">Email Penilai (Opsional)</label>
+                                <input id="dudi_email_penilai" name="dudi_email_penilai" type="email" value="<?= e($form['dudi_email_penilai']) ?>" placeholder="hrd@perusahaan.co.id"
+                                       class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 bg-white">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2B. Cabang Wirausaha -->
+                <div x-show="isEntrepreneur" x-cloak class="space-y-4 p-5 rounded-2xl border border-emerald-200 bg-emerald-50/30">
+                    <h4 class="font-bold text-emerald-800 text-sm uppercase tracking-wider">Detail Kewirausahaan</h4>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label for="nama_usaha" class="block text-xs font-bold text-slate-700 mb-1">Nama Usaha / Brand *</label>
+                            <input id="nama_usaha" name="nama_usaha" type="text" value="<?= e($form['nama_usaha']) ?>" :required="isEntrepreneur"
+                                   placeholder="Contoh: Bengkel Motor Jaya Teknik"
+                                   class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-white">
+                        </div>
+                        <div>
+                            <label for="skala_usaha" class="block text-xs font-bold text-slate-700 mb-1">Skala / Bentuk Usaha</label>
+                            <select id="skala_usaha" name="skala_usaha" class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-white">
+                                <option value="">-- Pilih Skala Usaha --</option>
+                                <?php foreach (TRACER_BUSINESS_SCALES as $k => $lbl): ?>
+                                    <option value="<?= e($k) ?>" <?= $form['skala_usaha'] === $k ? 'selected' : '' ?>><?= e($lbl) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="bidang_usaha_wirausaha" class="block text-xs font-bold text-slate-700 mb-1">Bidang Usaha</label>
+                            <input id="bidang_usaha_wirausaha" name="bidang_usaha_wirausaha" type="text" value="<?= e($form['bidang_usaha_wirausaha']) ?>"
+                                   placeholder="Contoh: Otomotif / Jasa IT / Kuliner"
+                                   class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-white">
+                        </div>
+                        <div>
+                            <label for="lokasi_usaha" class="block text-xs font-bold text-slate-700 mb-1">Kota / Lokasi Usaha</label>
+                            <input id="lokasi_usaha" name="lokasi_usaha" type="text" value="<?= e($form['lokasi_usaha']) ?>"
+                                   placeholder="Contoh: Cimahi / Bandung"
+                                   class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-white">
+                        </div>
+                        <div>
+                            <label for="tanggal_mulai_usaha" class="block text-xs font-bold text-slate-700 mb-1">Tanggal Mulai Merintis Usaha *</label>
+                            <input id="tanggal_mulai_usaha" name="tanggal_mulai_usaha" type="date" value="<?= e($form['tanggal_mulai_usaha']) ?>" :required="isEntrepreneur"
+                                   class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-white">
+                        </div>
+                        <div>
+                            <label for="jumlah_karyawan" class="block text-xs font-bold text-slate-700 mb-1">Jumlah Tenaga Kerja / Karyawan</label>
+                            <input id="jumlah_karyawan" name="jumlah_karyawan" type="number" min="0" value="<?= e($form['jumlah_karyawan']) ?>" placeholder="0 jika dikerjakan sendiri"
+                                   class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-white">
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label for="keuntungan_bulanan" class="block text-xs font-bold text-slate-700 mb-1">Perkiraan Keuntungan Bersih per Bulan (Rp) *</label>
+                            <input id="keuntungan_bulanan" name="keuntungan_bulanan" type="number" min="100000" step="50000"
+                                   value="<?= e($form['keuntungan_bulanan']) ?>" :required="isEntrepreneur"
+                                   placeholder="Contoh: 3000000"
+                                   class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-white">
+                            <p class="text-[11px] text-slate-500 mt-1">Acuan UMP periode ini: <?= e($umpDisplay) ?></p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2C. Cabang Pendidikan Lanjut (bisa bersamaan dengan Bekerja/Wirausaha!) -->
+                <div x-show="isStudying" x-cloak class="space-y-4 p-5 rounded-2xl border border-indigo-200 bg-indigo-50/30">
+                    <h4 class="font-bold text-indigo-900 text-sm uppercase tracking-wider">Detail Pendidikan Lanjut (Kuliah)</h4>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label for="nama_pt" class="block text-xs font-bold text-slate-700 mb-1">Nama Perguruan Tinggi *</label>
+                            <input id="nama_pt" name="nama_pt" type="text" value="<?= e($form['nama_pt']) ?>" :required="isStudying"
+                                   placeholder="Contoh: Politeknik Negeri Bandung / UNPAS"
+                                   class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-white">
+                        </div>
+                        <div>
+                            <label for="jenjang_studi" class="block text-xs font-bold text-slate-700 mb-1">Jenjang Pendidikan</label>
+                            <select id="jenjang_studi" name="jenjang_studi" class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-white">
+                                <option value="">-- Pilih Jenjang --</option>
+                                <?php foreach (TRACER_STUDY_LEVELS as $lvl): ?>
+                                    <option value="<?= e($lvl) ?>" <?= $form['jenjang_studi'] === $lvl ? 'selected' : '' ?>><?= e($lvl) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="prodi" class="block text-xs font-bold text-slate-700 mb-1">Program Studi / Jurusan *</label>
+                            <input id="prodi" name="prodi" type="text" value="<?= e($form['prodi']) ?>" :required="isStudying"
+                                   placeholder="Contoh: Teknik Informatika"
+                                   class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-white">
+                        </div>
+                        <div>
+                            <label for="jalur_biaya" class="block text-xs font-bold text-slate-700 mb-1">Sumber Pembiayaan Kuliah</label>
+                            <select id="jalur_biaya" name="jalur_biaya" class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-white">
+                                <option value="">-- Pilih Sumber Biaya --</option>
+                                <?php foreach (TRACER_STUDY_FUNDING_OPTIONS as $k => $lbl): ?>
+                                    <option value="<?= e($k) ?>" <?= $form['jalur_biaya'] === $k ? 'selected' : '' ?>><?= e($lbl) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="tanggal_mulai_kuliah" class="block text-xs font-bold text-slate-700 mb-1">Tanggal Mulai Perkuliahan</label>
+                            <input id="tanggal_mulai_kuliah" name="tanggal_mulai_kuliah" type="date" value="<?= e($form['tanggal_mulai_kuliah']) ?>"
+                                   class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-white">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2D. Cabang Pencarian Kerja / Lainnya -->
+                <div x-show="isSeekingOrOther" x-cloak class="space-y-4 p-5 rounded-2xl border border-amber-200 bg-amber-50/40">
+                    <h4 class="font-bold text-amber-900 text-sm uppercase tracking-wider">Detail Pencarian Kerja &amp; Rencana Pengembangan</h4>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label for="aktif_melamar" class="block text-xs font-bold text-slate-700 mb-1">Apakah aktif melamar dalam 4 minggu terakhir?</label>
+                            <select id="aktif_melamar" name="aktif_melamar" class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-white">
+                                <option value="ya" <?= $form['aktif_melamar'] === 'ya' ? 'selected' : '' ?>>Ya, aktif melamar</option>
+                                <option value="tidak" <?= $form['aktif_melamar'] === 'tidak' ? 'selected' : '' ?>>Belum aktif melamar</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="jumlah_lamaran" class="block text-xs font-bold text-slate-700 mb-1">Perkiraan jumlah perusahaan yang sudah dilamar</label>
+                            <input id="jumlah_lamaran" name="jumlah_lamaran" type="number" min="0" value="<?= e($form['jumlah_lamaran']) ?>" placeholder="Contoh: 5"
+                                   class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-white">
+                        </div>
+                    </div>
+                    <div>
+                        <span class="block text-xs font-bold text-slate-700 mb-2">Kendala utama yang dirasakan dalam mendapatkan pekerjaan (boleh pilih lebih dari satu):</span>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <?php foreach (TRACER_SEEK_CONSTRAINTS as $k => $lbl): ?>
+                                <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-white border border-slate-200 text-xs text-slate-700 cursor-pointer">
+                                    <input type="checkbox" name="kendala_kerja[]" value="<?= e($k) ?>" <?= in_array($k, $form['kendala_kerja'], true) ? 'checked' : '' ?> class="mt-0.5 rounded text-primary-600">
+                                    <span><?= e($lbl) ?></span>
+                                </label>
+                            <?php endforeach; ?>
+                        </div>
+                    </div>
+                    <div>
+                        <label for="rencana_kegiatan" class="block text-xs font-bold text-slate-700 mb-1">Rencana kegiatan atau kebutuhan pendampingan dari BKK sekolah</label>
+                        <textarea id="rencana_kegiatan" name="rencana_kegiatan" rows="2" placeholder="Contoh: Mengikuti pelatihan sertifikasi BNSP atau program pemagangan BKK"
+                                  class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-white"><?= e($form['rencana_kegiatan']) ?></textarea>
+                    </div>
+                </div>
+
+                <!-- Keselarasan Bidang (untuk bekerja / wirausaha / kuliah) -->
+                <div x-show="hasAlignment" x-cloak class="pt-2">
+                    <label for="kesesuaian_jurusan" class="block text-sm font-bold text-slate-800 mb-1.5">
+                        Tingkat keselarasan pekerjaan / usaha / prodi kuliah dengan kompetensi jurusan SMK *
+                    </label>
+                    <select id="kesesuaian_jurusan" name="kesesuaian_jurusan" :required="hasAlignment"
+                            class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-white">
+                        <option value="">-- Pilih Tingkat Keselarasan --</option>
+                        <?php foreach (TRACER_ALIGNMENT_OPTIONS as $k => $lbl): ?>
+                            <option value="<?= e($k) ?>" <?= $form['kesesuaian_jurusan'] === $k ? 'selected' : '' ?>><?= e($lbl) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+            </section>
+
+            <!-- BLOK 3: EVALUASI PKL, SERTIFIKASI & KOMPETENSI -->
+            <section class="bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-7 shadow-xs space-y-5">
+                <div class="flex items-start gap-3">
+                    <span class="w-8 h-8 rounded-xl bg-primary-600 text-white text-sm font-extrabold flex items-center justify-center flex-shrink-0">3</span>
+                    <div>
+                        <h3 class="text-lg font-extrabold text-slate-900">Evaluasi Pembelajaran, PKL &amp; Sertifikasi Kompetensi</h3>
+                        <p class="text-xs text-slate-500 mt-0.5">Digunakan untuk mengukur kesiapan lulusan dan indikator kepemilikan sertifikat kompetensi (Rapor Pendidikan).</p>
+                    </div>
+                </div>
+
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                        <label class="block text-xs font-bold text-slate-700 mb-1">Rentang Gaji Saat Ini</label>
-                        <select name="gaji_range" class="w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-xl text-slate-700">
-                            <option value="">Pilih Rentang Gaji</option>
-                            <option value="< Rp 2.500.000" <?= (($savedData['gaji_range'] ?? $alumni['gaji_range'] ?? '') === '< Rp 2.500.000') ? 'selected' : '' ?>>&lt; Rp 2.500.000</option>
-                            <option value="Rp 2.500.000 - Rp 4.000.000" <?= (($savedData['gaji_range'] ?? $alumni['gaji_range'] ?? '') === 'Rp 2.500.000 - Rp 4.000.000') ? 'selected' : '' ?>>Rp 2.500.000 - Rp 4.000.000</option>
-                            <option value="Rp 4.000.000 - Rp 7.000.000" <?= (($savedData['gaji_range'] ?? $alumni['gaji_range'] ?? '') === 'Rp 4.000.000 - Rp 7.000.000') ? 'selected' : '' ?>>Rp 4.000.000 - Rp 7.000.000</option>
-                            <option value="> Rp 7.000.000" <?= (($savedData['gaji_range'] ?? $alumni['gaji_range'] ?? '') === '> Rp 7.000.000') ? 'selected' : '' ?>>&gt; Rp 7.000.000</option>
+                        <label for="sertifikasi_status" class="block text-xs font-bold text-slate-700 mb-1">Kepemilikan Sertifikat Kompetensi *</label>
+                        <select id="sertifikasi_status" name="sertifikasi_status" required class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-white">
+                            <option value="">-- Pilih Status Sertifikat --</option>
+                            <?php foreach (TRACER_CERTIFICATION_OPTIONS as $k => $lbl): ?>
+                                <option value="<?= e($k) ?>" <?= $form['sertifikasi_status'] === $k ? 'selected' : '' ?>><?= e($lbl) ?></option>
+                            <?php endforeach; ?>
                         </select>
                     </div>
                     <div>
-                        <label class="block text-xs font-bold text-slate-700 mb-1">Kota Tempat Bekerja</label>
-                        <input type="text" name="alamat_perusahaan" value="<?= e($savedData['alamat_perusahaan'] ?? $alumni['alamat_perusahaan'] ?? '') ?>" placeholder="Bandung, Jakarta..."
-                               class="w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-xl">
-                    </div>
-                </div>
-            </div>
-
-            <div x-show="status === 'kuliah'" x-cloak class="p-5 rounded-2xl bg-blue-50/40 border border-blue-100 space-y-4">
-                <h4 class="text-xs font-bold uppercase tracking-wider text-blue-800">Detail Perguruan Tinggi</h4>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                        <label class="block text-xs font-bold text-slate-700 mb-1">Nama Perguruan Tinggi / Kampus</label>
-                        <input type="text" name="nama_pt" value="<?= e($savedData['nama_pt'] ?? $alumni['nama_pt'] ?? '') ?>" placeholder="Universitas..."
-                               class="w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:ring-1 focus:ring-blue-600">
+                        <label for="sertifikasi_nama" class="block text-xs font-bold text-slate-700 mb-1">Nama Skema / Bidang Sertifikat (jika ada)</label>
+                        <input id="sertifikasi_nama" name="sertifikasi_nama" type="text" value="<?= e($form['sertifikasi_nama']) ?>"
+                               placeholder="Contoh: Teknisi Instalasi Fiber Optik / Pemeliharaan Mesin"
+                               class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-white">
                     </div>
                     <div>
-                        <label class="block text-xs font-bold text-slate-700 mb-1">Program Studi / Jurusan PT</label>
-                        <input type="text" name="jurusan_pt" value="<?= e($savedData['jurusan_pt'] ?? $alumni['jurusan_pt'] ?? '') ?>" placeholder="Sistem Informasi..."
-                               class="w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:ring-1 focus:ring-blue-600">
-                    </div>
-                </div>
-                <div>
-                    <label class="block text-xs font-bold text-slate-700 mb-1">Jenjang Pendidikan</label>
-                    <select name="jenjang" class="w-full sm:w-64 px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-xl text-slate-700">
-                        <option value="S1" <?= (($savedData['jenjang'] ?? $alumni['jenjang'] ?? '') === 'S1') ? 'selected' : '' ?>>S1 (Sarjana)</option>
-                        <option value="D4" <?= (($savedData['jenjang'] ?? $alumni['jenjang'] ?? '') === 'D4') ? 'selected' : '' ?>>D4 (Sarjana Terapan)</option>
-                        <option value="D3" <?= (($savedData['jenjang'] ?? $alumni['jenjang'] ?? '') === 'D3') ? 'selected' : '' ?>>D3 (Diploma)</option>
-                    </select>
-                </div>
-            </div>
-
-            <div x-show="status === 'wirausaha'" x-cloak class="p-5 rounded-2xl bg-purple-50/40 border border-purple-100 space-y-4">
-                <h4 class="text-xs font-bold uppercase tracking-wider text-purple-800">Detail Bisnis / Usaha</h4>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                        <label class="block text-xs font-bold text-slate-700 mb-1">Nama Usaha / Brand</label>
-                        <input type="text" name="nama_usaha" value="<?= e($savedData['nama_usaha'] ?? $alumni['nama_usaha'] ?? '') ?>" placeholder="Brand..."
-                               class="w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:ring-1 focus:ring-purple-600">
+                        <label for="pkl_durasi" class="block text-xs font-bold text-slate-700 mb-1">Durasi Praktik Kerja Lapangan (PKL) saat SMK</label>
+                        <select id="pkl_durasi" name="pkl_durasi" class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-white">
+                            <option value="">-- Pilih Durasi PKL --</option>
+                            <?php foreach (TRACER_PKL_DURATIONS as $k => $lbl): ?>
+                                <option value="<?= e($k) ?>" <?= $form['pkl_durasi'] === $k ? 'selected' : '' ?>><?= e($lbl) ?></option>
+                            <?php endforeach; ?>
+                        </select>
                     </div>
                     <div>
-                        <label class="block text-xs font-bold text-slate-700 mb-1">Bidang Usaha</label>
-                        <input type="text" name="bidang_usaha" value="<?= e($savedData['bidang_usaha'] ?? $alumni['bidang_usaha'] ?? '') ?>" placeholder="Kuliner, IT, dll."
-                               class="w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:ring-1 focus:ring-purple-600">
+                        <label for="pkl_kesesuaian" class="block text-xs font-bold text-slate-700 mb-1">Manfaat Pengalaman PKL terhadap Kesiapan Kerja (Skala 1–5)</label>
+                        <select id="pkl_kesesuaian" name="pkl_kesesuaian" class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-white">
+                            <?php for ($i = 5; $i >= 1; $i--): ?>
+                                <option value="<?= $i ?>" <?= (int) $form['pkl_kesesuaian'] === $i ? 'selected' : '' ?>><?= $i ?> — <?= match ($i) { 5 => 'Sangat Bermanfaat', 4 => 'Bermanfaat', 3 => 'Cukup Bermanfaat', 2 => 'Kurang Bermanfaat', default => 'Tidak Bermanfaat' } ?></option>
+                            <?php endfor; ?>
+                        </select>
                     </div>
                 </div>
-            </div>
 
-            <!-- BAGIAN 3: WAKTU TUNGGU & KESESUAIAN -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-5 pt-2">
-                <div>
-                    <div class="flex items-center gap-2 mb-2">
-                        <span class="w-6 h-6 rounded-lg bg-primary-100 text-primary-700 flex items-center justify-center font-bold text-xs">2</span>
-                        <label class="block text-xs font-bold text-slate-800">Waktu tunggu mendapatkan pekerjaan/usaha pertama setelah lulus:</label>
+                <?php
+                $compFields = [
+                    'relevansi_kompetensi' => 'Relevansi keseluruhan kurikulum sekolah dengan dunia kerja/kuliah',
+                    'kompetensi_teknis' => 'Penguasaan keterampilan teknis / kejuruan praktik bengkel & lab',
+                    'kompetensi_komunikasi' => 'Kemampuan komunikasi, kerja tim, dan presentasi di tempat kerja',
+                    'kompetensi_digital' => 'Literasi digital & penguasaan perangkat lunak sesuai bidang',
+                    'kompetensi_sikap' => 'Kedisiplinan, etika kerja, K3, dan tanggung jawab profesional',
+                ];
+                ?>
+                <div class="space-y-3 pt-2">
+                    <p class="text-xs font-bold text-slate-700">Penilaian kontribusi pembelajaran SMK (1 = Sangat Kurang, 5 = Sangat Baik):</p>
+                    <?php foreach ($compFields as $fieldKey => $fieldDesc): ?>
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-2xl bg-slate-50 border border-slate-200/80">
+                            <span class="text-xs font-semibold text-slate-700"><?= e($fieldDesc) ?></span>
+                            <div class="flex items-center gap-1.5 flex-shrink-0">
+                                <?php for ($s = 1; $s <= 5; $s++): ?>
+                                    <label class="cursor-pointer">
+                                        <input type="radio" name="<?= e($fieldKey) ?>" value="<?= $s ?>" <?= (int) $form[$fieldKey] === $s ? 'checked' : '' ?> class="sr-only peer">
+                                        <span class="w-9 h-8 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-600 flex items-center justify-center peer-checked:bg-primary-600 peer-checked:text-white peer-checked:border-primary-600 transition"><?= $s ?></span>
+                                    </label>
+                                <?php endfor; ?>
+                            </div>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+            </section>
+
+            <!-- BLOK 4: SARAN KURIKULUM, TESTIMONI & PERSETUJUAN UU PDP -->
+            <section class="bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-7 shadow-xs space-y-5">
+                <div class="flex items-start gap-3">
+                    <span class="w-8 h-8 rounded-xl bg-primary-600 text-white text-sm font-extrabold flex items-center justify-center flex-shrink-0">4</span>
+                    <div>
+                        <h3 class="text-lg font-extrabold text-slate-900">Masukan Kurikulum, Testimoni &amp; Perlindungan Data</h3>
+                        <p class="text-xs text-slate-500 mt-0.5">Saran Anda membantu sekolah memperbarui materi ajar, praktik, dan kemitraan DUDI.</p>
                     </div>
-                    <select name="waktu_tunggu" class="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl text-slate-700">
-                        <?php 
-                        $optsWT = ['Langsung bekerja sebelum lulus', '< 1 bulan', '1 - 3 bulan', '3 - 6 bulan', '> 6 bulan'];
-                        $curWT = $savedData['waktu_tunggu'] ?? '< 1 bulan';
-                        foreach ($optsWT as $o):
-                        ?>
-                            <option value="<?= e($o) ?>" <?= $curWT === $o ? 'selected' : '' ?>><?= e($o) ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-
-                <div>
-                    <div class="flex items-center gap-2 mb-2">
-                        <span class="w-6 h-6 rounded-lg bg-primary-100 text-primary-700 flex items-center justify-center font-bold text-xs">3</span>
-                        <label class="block text-xs font-bold text-slate-800">Kesesuaian bidang pekerjaan dengan jurusan SMK:</label>
-                    </div>
-                    <select name="kesesuaian_jurusan" class="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl text-slate-700">
-                        <?php 
-                        $optsK = ['Sangat Sesuai', 'Cukup Sesuai', 'Kurang Sesuai', 'Tidak Sesuai / Lintas Bidang'];
-                        $curK = $savedData['kesesuaian_jurusan'] ?? 'Sangat Sesuai';
-                        foreach ($optsK as $k):
-                        ?>
-                            <option value="<?= e($k) ?>" <?= $curK === $k ? 'selected' : '' ?>><?= e($k) ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-            </div>
-
-            <!-- BAGIAN 4: RATING RELEVANSI KURIKULUM -->
-            <div class="space-y-2 pt-2">
-                <div class="flex items-center gap-2">
-                    <span class="w-6 h-6 rounded-lg bg-primary-100 text-primary-700 flex items-center justify-center font-bold text-xs">4</span>
-                    <label class="block text-xs font-bold text-slate-800">Tingkat relevansi keterampilan dari sekolah dengan kebutuhan dunia kerja:</label>
-                </div>
-                <div class="p-4 bg-slate-50 rounded-2xl border border-slate-100 flex items-center justify-around sm:justify-start sm:gap-8">
-                    <?php 
-                    $curRel = (int)($savedData['relevansi_kompetensi'] ?? $alumni['relevansi_kompetensi'] ?? 4);
-                    for ($r = 1; $r <= 5; $r++): 
-                    ?>
-                        <label class="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-700">
-                            <input type="radio" name="relevansi_kompetensi" value="<?= $r ?>" <?= $curRel === $r ? 'checked' : '' ?> class="text-primary-600 focus:ring-primary-500">
-                            <span><?= $r ?> ⭐</span>
-                        </label>
-                    <?php endfor; ?>
-                </div>
-            </div>
-
-            <!-- BAGIAN 5: SARAN & TESTIMONI -->
-            <div class="space-y-4 pt-2">
-                <div>
-                    <div class="flex items-center gap-2 mb-2">
-                        <span class="w-6 h-6 rounded-lg bg-primary-100 text-primary-700 flex items-center justify-center font-bold text-xs">5</span>
-                        <label class="block text-xs font-bold text-slate-800">Saran pengembangan kurikulum atau keahlian tambahan yang perlu diajarkan di sekolah:</label>
-                    </div>
-                    <textarea name="saran_kurikulum" rows="2" placeholder="Contoh: Perbanyak praktek cloud computing, sertifikasi industri, bahasa inggris kerja..."
-                              class="w-full px-4 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600 focus:bg-white transition-all"><?= e($savedData['saran_kurikulum'] ?? '') ?></textarea>
                 </div>
 
                 <div>
-                    <div class="flex items-center gap-2 mb-2">
-                        <span class="w-6 h-6 rounded-lg bg-primary-100 text-primary-700 flex items-center justify-center font-bold text-xs">6</span>
-                        <label class="block text-xs font-bold text-slate-800">Pesan dan testimoni untuk almamater SMK Pasundan 2 Bandung:</label>
-                    </div>
-                    <textarea name="testimoni" rows="2" placeholder="Tuliskan testimoni atau motivasi untuk adik-adik kelas Anda..."
-                              class="w-full px-4 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-primary-500/20 focus:border-primary-600 focus:bg-white transition-all"><?= e($savedData['testimoni'] ?? $alumni['testimoni'] ?? '') ?></textarea>
+                    <label for="saran_kurikulum" class="block text-xs font-bold text-slate-700 mb-1">Saran Peningkatan Kurikulum, Alat Praktik, atau Pembelajaran</label>
+                    <textarea id="saran_kurikulum" name="saran_kurikulum" rows="3"
+                              placeholder="Tuliskan teknologi, sertifikasi, atau keterampilan baru yang perlu diperkuat sekolah..."
+                              class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300"><?= e($form['saran_kurikulum']) ?></textarea>
                 </div>
-            </div>
 
-            <!-- SUBMIT BUTTON -->
-            <div class="pt-4 border-t border-slate-100 flex items-center justify-between">
-                <span class="text-xs text-slate-400">Data Anda tersimpan secara aman</span>
-                <button type="submit" class="px-7 py-3 bg-primary-600 hover:bg-primary-700 text-white font-bold text-xs rounded-xl shadow-md shadow-primary-600/25 transition-all flex items-center gap-2">
-                    <span><?= $isSubmitted ? 'Perbarui Jawaban Kuesioner' : 'Kirim Respon Tracer Study' ?></span>
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/>
-                    </svg>
-                </button>
-            </div>
+                <div>
+                    <label for="testimoni" class="block text-xs font-bold text-slate-700 mb-1">Testimoni untuk Adik Kelas &amp; Sekolah (Opsional)</label>
+                    <textarea id="testimoni" name="testimoni" rows="3"
+                              placeholder="Bagikan pesan singkat atau pengalaman Anda setelah lulus dari SMK Pasundan 2 Bandung..."
+                              class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300"><?= e($form['testimoni']) ?></textarea>
+                </div>
+
+                <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+                    <label class="flex items-start gap-3 cursor-pointer">
+                        <input type="checkbox" name="persetujuan_pdp" value="1" <?= $form['persetujuan_pdp'] === '1' ? 'checked' : '' ?> required class="mt-1 rounded text-primary-600">
+                        <span class="text-xs text-slate-600 leading-relaxed">
+                            <strong class="text-slate-900">Persetujuan Pemrosesan Data (UU No. 27 Tahun 2022 tentang Pelindungan Data Pribadi):</strong>
+                            Saya menyetujui bahwa data Tracer Study yang saya kirimkan digunakan secara teragregasi oleh BKK SMK Pasundan 2 Bandung untuk evaluasi kurikulum, pelaporan Tracer Vokasi Kemendikdasmen, serta pemetaan serapan alumni. Identitas pribadi sensitif dan rincian gaji tidak dibagikan kepada pihak luar maupun dalam kuesioner atasan DUDI.
+                        </span>
+                    </label>
+                </div>
+
+                <div class="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2">
+                    <a href="<?= base_url('/alumni/dashboard') ?>" class="w-full sm:w-auto text-center px-5 py-3 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50 transition">
+                        Kembali ke Dashboard
+                    </a>
+                    <button type="submit" class="w-full sm:w-auto px-7 py-3 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-sm font-bold shadow-md shadow-primary-600/20 transition">
+                        <?= $existingResponse ? 'Simpan Perubahan Tracer Study' : 'Kirim Jawaban Tracer Study' ?>
+                    </button>
+                </div>
+            </section>
         </form>
     </div>
+<?php endif; ?>
 
-</div>
-
-<?php require_once __DIR__ . '/../../templates/footer_sidebar.php'; ?>
-
+<?php require __DIR__ . '/../../templates/footer_sidebar.php'; ?>
 </main>
 </body>
 </html>

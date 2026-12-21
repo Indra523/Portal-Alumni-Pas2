@@ -5,6 +5,11 @@
  * =====================================================
  */
 
+/* Alpine cloak utility */
+[x-cloak] {
+    display: none !important;
+}
+
 /* Alert Colors */
 .alert-success {
     background-color: #dcfce7;
