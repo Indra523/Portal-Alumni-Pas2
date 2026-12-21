@@ -77,6 +77,7 @@ $routes = [
     '/admin/dashboard' => ['file' => __DIR__ . '/pages/admin/dashboard.php', 'title' => 'Dashboard Admin', 'role' => 'admin'],
     '/admin/alumni' => ['file' => __DIR__ . '/pages/admin/alumni.php', 'title' => 'Kelola Alumni', 'role' => 'admin'],
     '/admin/alumni/tambah' => ['file' => __DIR__ . '/pages/admin/alumni_tambah.php', 'title' => 'Tambah Alumni', 'role' => 'admin'],
+    '/admin/alumni/edit' => ['file' => __DIR__ . '/pages/admin/alumni_edit.php', 'title' => 'Edit Alumni', 'role' => 'admin'],
     '/admin/alumni/detail' => ['file' => __DIR__ . '/pages/admin/alumni_detail.php', 'title' => 'Detail Alumni', 'role' => 'admin'],
     '/admin/perusahaan' => ['file' => __DIR__ . '/pages/admin/perusahaan.php', 'title' => 'Kelola Perusahaan', 'role' => 'admin'],
     '/admin/perusahaan/tambah' => ['file' => __DIR__ . '/pages/admin/perusahaan_tambah.php', 'title' => 'Tambah Perusahaan', 'role' => 'admin'],

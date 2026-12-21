@@ -161,11 +161,11 @@
 }
 
 .alumni-admin-table thead th { background: #f5f8fc; color: var(--alumni-muted); font-size: .8125rem; }
-.alumni-admin-table thead th:nth-child(1) { width: 27%; }
-.alumni-admin-table thead th:nth-child(2) { width: 24%; }
+.alumni-admin-table thead th:nth-child(1) { width: 26%; }
+.alumni-admin-table thead th:nth-child(2) { width: 22%; }
 .alumni-admin-table thead th:nth-child(3) { width: 20%; }
-.alumni-admin-table thead th:nth-child(4) { width: 14%; }
-.alumni-admin-table thead th:nth-child(5) { width: 15%; }
+.alumni-admin-table thead th:nth-child(4) { width: 13%; }
+.alumni-admin-table thead th:nth-child(5) { width: 19%; }
 .alumni-admin-table tbody tr:nth-child(even) { background: #fbfcff; }
 .alumni-admin-table tbody tr:hover { background: #f4f8ff; }
 .alumni-admin-table tbody tr { border-top: 1px solid var(--alumni-line); }
@@ -529,8 +529,17 @@
     color: var(--alumni-muted);
 }
 
-.alumni-admin-create-secret.is-with-generate {
-    grid-template-columns: minmax(0, 1fr) auto auto;
+.alumni-admin-row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .4rem;
+}
+
+.alumni-row-edit-btn {
+    min-block-size: 2.25rem !important;
+    padding: .35rem .75rem !important;
+    font-size: .8125rem !important;
 }
 
 .alumni-admin-create-hint { margin-top: .3rem; color: var(--alumni-muted); font-size: .8125rem; }
@@ -539,6 +548,10 @@
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: end;
     gap: .5rem;
+}
+
+.alumni-admin-create-secret.is-with-generate {
+    grid-template-columns: minmax(0, 1fr) auto auto;
 }
 
 .alumni-admin-password-toggle { min-block-size: 3rem; }
@@ -593,16 +606,28 @@
 .alumni-admin-create-guide dl dt { color: #fff; font-size: .875rem; font-weight: 800; }
 .alumni-admin-create-guide dl dd { margin: .25rem 0 0; color: #e1ebff; font-size: .875rem; line-height: 1.55; }
 
+.alumni-admin-fullform {
+    inline-size: 100%;
+}
+
 @container alumni-admin (min-width: 38rem) {
     .alumni-admin-create-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .alumni-admin-create-fields > :is(.alumni-admin-create-nama_lengkap, .alumni-admin-create-email, .alumni-admin-create-password, .alumni-admin-create-full) {
+    .alumni-admin-create-fields > :is(.alumni-admin-create-nama_lengkap, .alumni-admin-create-email, .alumni-admin-create-password, .alumni-admin-create-full, .alumni-span-full) {
         grid-column: 1 / -1;
     }
     .alumni-career-branch { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-@container alumni-admin (min-width: 54rem) {
-    .alumni-admin-add { grid-template-columns: minmax(0, 2.25fr) minmax(0, 1fr); }
+@container alumni-admin (min-width: 58rem) {
+    .alumni-admin-create-fields.is-wide-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .alumni-admin-create-fields.is-wide-grid > .alumni-span-2 {
+        grid-column: span 2;
+    }
+    .alumni-admin-create-fields.is-wide-grid > .alumni-span-full {
+        grid-column: 1 / -1;
+    }
 }
 
 @container alumni-admin (max-width: 28rem) {

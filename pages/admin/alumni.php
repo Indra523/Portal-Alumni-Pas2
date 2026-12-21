@@ -174,6 +174,7 @@ $pageSubtitle = 'Verifikasi pendaftaran, lengkapi biodata, dan kelola akun lulus
                             $pending = $accountStatus === 'pending';
                             $avatar = adminAlumniAvatar($person['foto_profil'] ?? null);
                             $profileUrl = adminAlumniUrl('/admin/alumni/detail', ['id' => (int) $person['id']] + $returnFilters);
+                            $editUrl = adminAlumniUrl('/admin/alumni/edit', ['id' => (int) $person['id']] + $returnFilters);
                             $careerInfo = adminAlumniCareerSummary($person);
                             $metaParts = array_filter([
                                 trim((string) ($person['email'] ?? '')),
@@ -215,9 +216,14 @@ $pageSubtitle = 'Verifikasi pendaftaran, lengkapi biodata, dan kelola akun lulus
                                     </div>
                                 </td>
                                 <td role="cell" class="alumni-admin-row-action">
-                                    <a class="alumni-admin-link<?= $pending ? ' is-review' : '' ?>" href="<?= e($profileUrl) ?>">
-                                        <?= $pending ? 'Tinjau' : 'Lihat Profil' ?><span class="sr-only"> <?= e((string) $person['nama_lengkap']) ?></span> <span aria-hidden="true">→</span>
-                                    </a>
+                                    <div class="alumni-admin-row-actions">
+                                        <a class="alumni-admin-link<?= $pending ? ' is-review' : '' ?>" href="<?= e($profileUrl) ?>">
+                                            <?= $pending ? 'Tinjau' : 'Lihat' ?><span class="sr-only"> <?= e((string) $person['nama_lengkap']) ?></span>
+                                        </a>
+                                        <a class="alumni-admin-button alumni-row-edit-btn" href="<?= e($editUrl) ?>">
+                                            Edit<span class="sr-only"> <?= e((string) $person['nama_lengkap']) ?></span>
+                                        </a>
+                                    </div>
                                 </td>
                             </tr>
                         <?php endforeach; ?>
