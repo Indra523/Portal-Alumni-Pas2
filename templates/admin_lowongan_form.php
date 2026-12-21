@@ -110,17 +110,6 @@ $submitLabel = $isEdit ? 'Simpan Perubahan' : 'Posting Lowongan';
                            <?= isset($errors['gaji_max']) ? 'aria-invalid="true" aria-describedby="job-salary-max-error"' : '' ?>>
                     <?php if (isset($errors['gaji_max'])): ?><p id="job-salary-max-error" class="alumni-admin-error"><?= e($errors['gaji_max']) ?></p><?php endif; ?>
                 </div>
-
-                <?php if ($isEdit): ?>
-                    <div class="alumni-admin-create-field">
-                        <label for="job-status">Status publikasi</label>
-                        <select id="job-status" name="status">
-                            <?php foreach (['active' => 'Aktif / Buka', 'closed' => 'Ditutup'] as $stVal => $stLbl): ?>
-                                <option value="<?= e($stVal) ?>" <?= ($jobStatus ?? 'active') === $stVal ? 'selected' : '' ?>><?= e($stLbl) ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                <?php endif; ?>
             </div>
         </fieldset>
 
@@ -151,9 +140,47 @@ $submitLabel = $isEdit ? 'Simpan Perubahan' : 'Posting Lowongan';
             </div>
         </fieldset>
 
+        <!-- 4. Status Publikasi -->
+        <?php $isPublished = ($jobStatus ?? 'active') === 'active'; ?>
+        <fieldset>
+            <legend>4. Status Publikasi <span class="alumni-legend-tag is-optional">Visibilitas</span></legend>
+            <div class="alumni-publish-switch-card">
+                <div class="alumni-publish-switch-copy">
+                    <label for="job-status-switch" class="alumni-publish-switch-title">Publikasikan lowongan sekarang</label>
+                    <p id="job-status-hint" class="alumni-admin-create-hint">
+                        <?= $isPublished ? 'Lowongan langsung tampil di portal publik dan dapat dilamar alumni.' : 'Lowongan disimpan dalam kondisi ditutup dan belum menerima pelamar.' ?>
+                    </p>
+                </div>
+                <label class="alumni-switch-control" for="job-status-switch">
+                    <input type="hidden" name="status" value="closed">
+                    <input id="job-status-switch" class="alumni-switch-input" type="checkbox" switch role="switch"
+                           name="status" value="active" aria-describedby="job-status-hint" <?= $isPublished ? 'checked' : '' ?>>
+                    <span class="alumni-switch-state" data-state="<?= $isPublished ? 'active' : 'closed' ?>">
+                        <?= $isPublished ? 'Aktif / Buka' : 'Ditutup' ?>
+                    </span>
+                </label>
+            </div>
+        </fieldset>
+
         <div class="alumni-admin-create-actions">
             <a href="<?= e($returnUrl) ?>" class="alumni-admin-link">Batal</a>
             <button class="alumni-admin-button is-primary" type="submit"><?= e($submitLabel) ?></button>
         </div>
     </form>
 </section>
+<script>
+(() => {
+    const sw = document.getElementById('job-status-switch');
+    const label = document.querySelector('.alumni-switch-state');
+    const hint = document.getElementById('job-status-hint');
+    if (!sw || !label || !hint) return;
+    sw.addEventListener('change', () => {
+        const active = sw.checked;
+        label.dataset.state = active ? 'active' : 'closed';
+        label.textContent = active ? 'Aktif / Buka' : 'Ditutup';
+        hint.textContent = active
+            ? 'Lowongan langsung tampil di portal publik dan dapat dilamar alumni.'
+            : 'Lowongan disimpan dalam kondisi ditutup dan belum menerima pelamar.';
+    });
+})();
+</script>

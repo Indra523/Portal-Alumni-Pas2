@@ -14,11 +14,16 @@ $actionUrl = adminJobUrl('/admin/lowongan/tambah', $returnFilters);
 $companies = $db->select("SELECT id, nama_perusahaan FROM perusahaan ORDER BY nama_perusahaan ASC");
 
 $values = array_fill_keys(['perusahaan_id', 'judul', 'posisi', 'lokasi', 'tipe_kerja', 'gaji_min', 'gaji_max', 'deadline', 'deskripsi', 'requirements', 'benefit'], '');
+$jobStatus = 'active';
 $errors = [];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrfVerify();
     $values = adminJobReadPostValues($_POST);
+    $requestedStatus = is_string($_POST['status'] ?? null) ? trim($_POST['status']) : 'active';
+    if (in_array($requestedStatus, ['active', 'closed'], true)) {
+        $jobStatus = $requestedStatus;
+    }
     $errors = adminJobValidate($values, false);
 
     $perusahaanId = ($values['perusahaan_id'] !== '' && ctype_digit($values['perusahaan_id'])) ? (int) $values['perusahaan_id'] : null;
@@ -35,7 +40,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!$errors) {
         $insertedId = $db->insert(
             "INSERT INTO lowongan (user_id, perusahaan_id, judul, deskripsi, posisi, lokasi, tipe_kerja, gaji_min, gaji_max, requirements, benefit, deadline, status)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active')",
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [
                 $postUserId,
                 $perusahaanId,
@@ -49,6 +54,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $values['requirements'] ?: null,
                 $values['benefit'] ?: null,
                 $values['deadline'] ?: null,
+                $jobStatus,
             ]
         );
         if ($insertedId) {

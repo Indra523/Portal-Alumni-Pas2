@@ -121,7 +121,7 @@ $activeMainPath = match ($mainNavPath) {
         <script defer src="<?= e(base_url('/assets/js/admin-notifications.js?v=1')) ?>"></script>
     <?php endif; ?>
     <?php if (in_array($mainNavPath, ['/admin/alumni', '/admin/alumni/detail', '/admin/alumni/tambah', '/admin/alumni/edit', '/admin/perusahaan', '/admin/perusahaan/detail', '/admin/perusahaan/tambah', '/admin/perusahaan/edit', '/admin/lowongan', '/admin/lowongan/tambah', '/admin/lowongan/edit', '/admin/lamaran', '/perusahaan/lamaran'], true)): ?>
-        <link rel="stylesheet" href="<?= e(base_url('/assets/css/admin-alumni.css?v=7')) ?>">
+        <link rel="stylesheet" href="<?= e(base_url('/assets/css/admin-alumni.css?v=8')) ?>">
     <?php endif; ?>
     <?php if (in_array($mainNavPath, ['/admin/alumni/tambah', '/admin/alumni/edit', '/admin/perusahaan/tambah', '/admin/perusahaan/edit'], true)): ?>
         <script defer src="<?= e(base_url('/assets/js/admin-alumni-add.js?v=3')) ?>"></script>

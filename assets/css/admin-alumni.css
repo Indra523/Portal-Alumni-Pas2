@@ -790,3 +790,95 @@
     padding: .3rem .55rem;
     font-size: .8125rem;
 }
+
+.alumni-publish-switch-card {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .875rem 1.25rem;
+    padding: 1rem 1.125rem;
+    border: 1px solid #dce6f3;
+    border-radius: .85rem;
+    background: #f8faff;
+}
+
+.alumni-publish-switch-copy {
+    flex: 1 1 16rem;
+    min-inline-size: 0;
+}
+
+.alumni-publish-switch-title {
+    display: block;
+    font-size: .9375rem;
+    font-weight: 800;
+    color: var(--alumni-ink);
+    cursor: pointer;
+}
+
+.alumni-switch-control {
+    display: inline-flex;
+    align-items: center;
+    gap: .75rem;
+    cursor: pointer;
+    user-select: none;
+}
+
+.alumni-switch-input {
+    -webkit-appearance: none;
+    appearance: none;
+    position: relative;
+    inline-size: 3.1rem;
+    block-size: 1.75rem;
+    margin: 0;
+    border-radius: 999px;
+    border: 1px solid #b8c8df;
+    background: #cbd5e1;
+    cursor: pointer;
+    flex: none;
+    transition: background-color .18s ease, border-color .18s ease;
+}
+
+.alumni-switch-input::before {
+    content: "";
+    position: absolute;
+    inset-block-start: 2px;
+    inset-inline-start: 2px;
+    inline-size: 1.375rem;
+    block-size: 1.375rem;
+    border-radius: 999px;
+    background: #ffffff;
+    box-shadow: 0 1px 3px rgb(15 23 42 / 28%);
+    transition: transform .18s ease;
+}
+
+.alumni-switch-input:checked {
+    border-color: #174fd3;
+    background: #174fd3;
+}
+
+.alumni-switch-input:checked::before {
+    transform: translateX(1.35rem);
+}
+
+.alumni-switch-input:focus-visible {
+    outline: 3px solid #174fd3;
+    outline-offset: 3px;
+}
+
+.alumni-switch-state {
+    display: inline-flex;
+    align-items: center;
+    padding: .28rem .72rem;
+    border-radius: 999px;
+    font-size: .8125rem;
+    font-weight: 800;
+    background: #ecfdf5;
+    color: #047857;
+    white-space: nowrap;
+}
+
+.alumni-switch-state[data-state="closed"] {
+    background: #f1f5f9;
+    color: #475569;
+}
