@@ -173,6 +173,19 @@
 .alumni-admin-table.is-partner-table thead th:nth-child(4) { width: 11%; }
 .alumni-admin-table.is-partner-table thead th:nth-child(5) { width: 10%; }
 .alumni-admin-table.is-partner-table thead th:nth-child(6) { width: 17%; }
+
+.alumni-admin-table.is-job-table thead th:nth-child(1) { width: 22%; }
+.alumni-admin-table.is-job-table thead th:nth-child(2) { width: 19%; }
+.alumni-admin-table.is-job-table thead th:nth-child(3) { width: 16%; }
+.alumni-admin-table.is-job-table thead th:nth-child(4) { width: 12%; }
+.alumni-admin-table.is-job-table thead th:nth-child(5) { width: 13%; }
+.alumni-admin-table.is-job-table thead th:nth-child(6) { width: 18%; }
+
+.alumni-admin-table.is-ats-table thead th:nth-child(1) { width: 21%; }
+.alumni-admin-table.is-ats-table thead th:nth-child(2) { width: 20%; }
+.alumni-admin-table.is-ats-table thead th:nth-child(3) { width: 17%; }
+.alumni-admin-table.is-ats-table thead th:nth-child(4) { width: 16%; }
+.alumni-admin-table.is-ats-table thead th:nth-child(5) { width: 26%; }
 .alumni-admin-table tbody tr:nth-child(even) { background: #fbfcff; }
 .alumni-admin-table tbody tr:hover { background: #f4f8ff; }
 .alumni-admin-table tbody tr { border-top: 1px solid var(--alumni-line); }
@@ -278,6 +291,9 @@
 @container alumni-admin (min-width: 56rem) {
     .alumni-admin-filter { grid-template-columns: minmax(11rem, 1.5fr) repeat(3, minmax(8.5rem, 1fr)) auto; }
     .alumni-admin-filter.is-partner-filter { grid-template-columns: minmax(14rem, 1.8fr) minmax(11rem, 1fr) auto; }
+    .alumni-admin-filter.is-job-filter,
+    .alumni-admin-filter.is-ats-partner-filter { grid-template-columns: minmax(13rem, 1.6fr) repeat(2, minmax(9.5rem, 1fr)) auto; }
+    .alumni-admin-filter.is-ats-bkk-filter { grid-template-columns: minmax(11rem, 1.4fr) repeat(3, minmax(8.5rem, 1fr)) auto; }
     .alumni-admin-filter > :first-of-type,
     .alumni-admin-filter > .alumni-admin-actions { grid-column: auto; }
     .alumni-admin-profile-secondary { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
@@ -309,8 +325,12 @@
     .alumni-admin-status { grid-area: status; justify-self: end; }
     .alumni-admin-career { grid-area: career; color: var(--alumni-muted); }
     .alumni-admin-jobs { grid-area: jobs; color: var(--alumni-muted); }
-    .alumni-admin-table.is-partner-table tbody tr {
+    .alumni-admin-table.is-partner-table tbody tr,
+    .alumni-admin-table.is-job-table tbody tr {
         grid-template-areas: "identity status" "program program" "career career" "jobs jobs" "action action";
+    }
+    .alumni-admin-table.is-ats-table tbody tr {
+        grid-template-areas: "identity status" "program program" "career career" "action action";
     }
     .alumni-admin-row-action { grid-area: action; justify-self: start; }
     .alumni-admin-row-action > a { padding-inline: .45rem; }
@@ -487,9 +507,10 @@
     accent-color: var(--alumni-blue);
 }
 
-.alumni-admin-id-text {
+.alumni-admin-id-text,
+.alumni-admin-identity > div.alumni-admin-id-text {
     display: grid;
-    gap: .1rem;
+    gap: .12rem;
     min-inline-size: 0;
 }
 
@@ -650,4 +671,122 @@
     .alumni-admin-create-secret.is-with-generate > input {
         grid-column: 1 / -1;
     }
+}
+
+.alumni-type-pill {
+    display: inline-flex;
+    align-items: center;
+    white-space: nowrap;
+    padding: .22rem .62rem;
+    border-radius: 999px;
+    font-size: .75rem;
+    font-weight: 750;
+}
+
+.alumni-type-pill.tone-emerald { background: #ecfdf5; color: #047857; }
+.alumni-type-pill.tone-blue { background: #eff5ff; color: #1646b5; }
+.alumni-type-pill.tone-amber { background: #fffbeb; color: #b45309; }
+.alumni-type-pill.tone-violet { background: #f5f3ff; color: #6d28d9; }
+.alumni-type-pill.tone-rose { background: #fff1f2; color: #be123c; }
+.alumni-type-pill.tone-slate { background: #f1f5f9; color: #475569; }
+
+.ats-pipeline-grid {
+    display: grid;
+    gap: .75rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@container alumni-admin (min-width: 38rem) {
+    .ats-pipeline-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@container alumni-admin (min-width: 58rem) {
+    .ats-pipeline-grid {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+}
+
+.ats-pipeline-card {
+    display: grid;
+    gap: .25rem;
+    padding: .875rem 1rem;
+    border: 1px solid var(--alumni-line);
+    border-top: 3px solid #174fd3;
+    border-radius: .9rem;
+    background: #fff;
+    color: var(--alumni-ink);
+    text-decoration: none;
+    transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease;
+}
+
+.ats-pipeline-card.tone-slate { border-top-color: #64748b; }
+.ats-pipeline-card.tone-amber { border-top-color: #d97706; }
+.ats-pipeline-card.tone-emerald { border-top-color: #059669; }
+.ats-pipeline-card.tone-rose { border-top-color: #e11d48; }
+
+.ats-pipeline-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 18px -12px rgb(15 23 42 / 20%);
+}
+
+.ats-pipeline-card.is-selected {
+    background: #eff5ff;
+    border-color: #174fd3;
+    box-shadow: 0 0 0 2px rgb(23 79 211 / 14%);
+}
+
+.ats-pipeline-count {
+    font-size: 1.5rem;
+    font-weight: 800;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+}
+
+.ats-pipeline-label {
+    font-size: .78rem;
+    font-weight: 700;
+    color: var(--alumni-muted);
+}
+
+.ats-letter-toggle {
+    margin-top: .35rem;
+}
+
+.ats-letter-toggle > summary {
+    cursor: pointer;
+    font-size: .78rem;
+    font-weight: 700;
+    color: var(--alumni-blue);
+}
+
+.ats-letter-toggle > p {
+    margin: .35rem 0 0;
+    padding: .55rem .7rem;
+    border: 1px solid var(--alumni-line);
+    border-radius: .6rem;
+    background: #f8faff;
+    font-size: .78rem;
+    line-height: 1.5;
+    color: var(--alumni-ink);
+}
+
+.ats-followup-form {
+    display: grid;
+    gap: .4rem;
+}
+
+.ats-followup-row {
+    display: flex;
+    gap: .4rem;
+    align-items: center;
+}
+
+.admin-alumni .ats-followup-form select,
+.admin-alumni .ats-followup-form input[type="text"] {
+    min-block-size: 2.25rem;
+    margin-top: 0;
+    padding: .3rem .55rem;
+    font-size: .8125rem;
 }

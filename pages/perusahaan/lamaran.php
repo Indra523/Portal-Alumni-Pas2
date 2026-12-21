@@ -1,10 +1,9 @@
 <?php
-require_once __DIR__ . '/../../config/config.php';
-require_once __DIR__ . '/../../config/session.php';
-require_once __DIR__ . '/../../lib/functions.php';
-require_once __DIR__ . '/../../lib/auth.php';
 
 requireRole(['admin', 'perusahaan']);
+require_once __DIR__ . '/../../lib/admin_jobs.php';
+require_once __DIR__ . '/../../lib/admin_alumni.php';
+
 $isBkk = isAdmin();
 $listPath = $isBkk ? '/admin/lamaran' : '/perusahaan/lamaran';
 
@@ -17,242 +16,372 @@ if (!$isBkk && !$company) {
     redirect('/perusahaan/profil');
 }
 
-// Handle status update
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'update_status') {
+$filters = adminAppFilters($_GET, $isBkk);
+$statusFilter = $filters['status'] ?? '';
+$filterLowongan = $filters['lowongan'] ?? '';
+$filterPerusahaan = $filters['perusahaan'] ?? '';
+$search = $filters['q'] ?? '';
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'update_status') {
     csrfVerify();
+    $lamaranId = filter_var($_POST['lamaran_id'] ?? '', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    $newStatus = trim((string) ($_POST['status'] ?? ''));
+    $catatan = mb_substr(trim((string) ($_POST['catatan'] ?? '')), 0, 500);
+    $returnFilters = $filters;
+    $pageVal = filter_var($_GET['page'] ?? '', FILTER_VALIDATE_INT, ['options' => ['min_range' => 2]]);
+    if ($pageVal) {
+        $returnFilters['page'] = $pageVal;
+    }
 
-    $lamaranId = filter_var($_POST['lamaran_id'] ?? '', FILTER_VALIDATE_INT);
-    $newStatus = trim($_POST['status'] ?? '');
-
-    $validStatuses = ['dikirim', 'dilihat', 'diproses', 'diterima', 'ditolak'];
-
-    if ($lamaranId && in_array($newStatus, $validStatuses)) {
-        $sql = 'UPDATE lamaran l JOIN lowongan lo ON l.lowongan_id = lo.id
-                SET l.status = ?, l.updated_at = NOW() WHERE l.id = ?';
-        $params = [$newStatus, $lamaranId];
-        if (!$isBkk) {
-            $sql .= ' AND lo.perusahaan_id = ?';
-            $params[] = $company['id'];
-        }
-        if ($db->update($sql, $params)) {
+    if ($lamaranId && isset(ADMIN_APP_STATUSES[$newStatus])) {
+        $targetApp = $db->selectOne(
+            'SELECT l.id, l.status AS old_status, lo.judul, lo.perusahaan_id, a.user_id AS alumni_user_id
+             FROM lamaran l
+             JOIN lowongan lo ON l.lowongan_id = lo.id
+             JOIN alumni a ON l.alumni_id = a.id
+             WHERE l.id = ?' . (!$isBkk ? ' AND lo.perusahaan_id = ?' : ''),
+            $isBkk ? [$lamaranId] : [$lamaranId, $company['id']]
+        );
+        if ($targetApp) {
+            $db->update(
+                'UPDATE lamaran SET status = ?, catatan = ?, updated_at = NOW() WHERE id = ?',
+                [$newStatus, $catatan !== '' ? $catatan : null, $lamaranId]
+            );
+            if ($targetApp['old_status'] !== $newStatus) {
+                $notifType = match ($newStatus) {
+                    'diterima' => 'success',
+                    'ditolak' => 'danger',
+                    default => 'info',
+                };
+                $msg = 'Status lamaran Anda pada "' . $targetApp['judul'] . '" diperbarui menjadi ' . ADMIN_APP_STATUSES[$newStatus] . '.';
+                if ($catatan !== '') {
+                    $msg .= ' Catatan: ' . $catatan;
+                }
+                createNotification((int) $targetApp['alumni_user_id'], 'Pembaruan Status Lamaran', $msg, $notifType, base_url('/alumni/lamaran'));
+            }
+            logActivity($userId, 'update_status_lamaran', "Lamaran ID: $lamaranId -> $newStatus");
             setFlash('success', 'Status lamaran berhasil diperbarui!');
         } else {
             setFlash('error', 'Lamaran tidak ditemukan atau Anda tidak memiliki akses.');
         }
     } else {
-        setFlash('error', 'Status tidak valid.');
+        setFlash('error', 'Status lamaran tidak valid.');
     }
 
-    redirect($listPath);
+    header('Location: ' . adminJobUrl($listPath, $returnFilters), true, 303);
+    exit;
 }
 
-// Get filter
-$filterLowongan = filter_var($_GET['lowongan'] ?? '', FILTER_VALIDATE_INT);
-
-// Build query
-$query = "
-    SELECT l.*,
-           lo.judul AS lowongan_judul, lo.posisi,
-           u.id AS user_id, a.nama_lengkap, u.email,
-           a.foto_profil AS alumni_foto, a.no_hp as no_telepon,
-           p.nama_perusahaan
+$from = "
     FROM lamaran l
     JOIN lowongan lo ON l.lowongan_id = lo.id
     JOIN alumni a ON l.alumni_id = a.id
     JOIN users u ON a.user_id = u.id
     LEFT JOIN perusahaan p ON lo.perusahaan_id = p.id
-    WHERE 1 = 1
 ";
-$params = [];
+$baseWhere = 'WHERE 1 = 1';
+$baseParams = [];
+
 if (!$isBkk) {
-    $query .= ' AND lo.perusahaan_id = ?';
-    $params[] = $company['id'];
+    $baseWhere .= ' AND lo.perusahaan_id = ?';
+    $baseParams[] = $company['id'];
 }
-
-if ($filterLowongan) {
-    $query .= " AND l.lowongan_id = ?";
-    $params[] = $filterLowongan;
+if ($filterLowongan !== '') {
+    $baseWhere .= ' AND l.lowongan_id = ?';
+    $baseParams[] = (int) $filterLowongan;
 }
-
-$query .= " ORDER BY l.created_at DESC";
-
-$lamarans = $db->select($query, $params);
-
-// Get all jobs for filter dropdown
-$jobFilter = $isBkk ? '' : 'WHERE perusahaan_id = ?';
-$lowongans = $db->select("SELECT id, judul, posisi, status FROM lowongan {$jobFilter} ORDER BY created_at DESC",
-    $isBkk ? [] : [$company['id']]);
-
-// Statistics
-$stats = [
-    'total' => count($lamarans),
-    'dikirim' => 0,
-    'dilihat' => 0,
-    'diproses' => 0,
-    'diterima' => 0,
-    'ditolak' => 0
-];
-
-foreach ($lamarans as $lamaran) {
-    if (isset($stats[$lamaran['status']])) {
-        $stats[$lamaran['status']]++;
+if ($isBkk && $filterPerusahaan !== '') {
+    if ($filterPerusahaan === 'bkk') {
+        $baseWhere .= ' AND lo.perusahaan_id IS NULL';
+    } else {
+        $baseWhere .= ' AND lo.perusahaan_id = ?';
+        $baseParams[] = (int) $filterPerusahaan;
     }
 }
+if ($search !== '') {
+    $binding = '%' . strtr($search, ['=' => '==', '%' => '=%', '_' => '=_']) . '%';
+    $baseWhere .= " AND (a.nama_lengkap LIKE ? ESCAPE '=' OR u.email LIKE ? ESCAPE '=' OR lo.judul LIKE ? ESCAPE '=' OR COALESCE(p.nama_perusahaan, '') LIKE ? ESCAPE '=')";
+    array_push($baseParams, $binding, $binding, $binding, $binding);
+}
 
+$filteredFrom = $from . $baseWhere;
+$stageStats = ['total' => 0] + array_fill_keys(array_keys(ADMIN_APP_STATUSES), 0);
+foreach ($db->select("SELECT l.status, COUNT(*) AS total $filteredFrom GROUP BY l.status", $baseParams) as $sr) {
+    if (isset($stageStats[$sr['status']])) {
+        $stageStats[$sr['status']] = (int) $sr['total'];
+    }
+    $stageStats['total'] += (int) $sr['total'];
+}
+
+$selectionWhere = $statusFilter !== '' ? ' AND l.status = ?' : '';
+$selectionParams = $statusFilter !== '' ? array_merge($baseParams, [$statusFilter]) : $baseParams;
+$selectionFrom = $filteredFrom . $selectionWhere;
+
+if (($_GET['export'] ?? '') === 'csv') {
+    $rows = $db->select(
+        "SELECT l.id, a.nama_lengkap, u.email, a.no_hp, a.jurusan, a.tahun_lulus,
+                lo.judul, lo.posisi, COALESCE(p.nama_perusahaan, 'BKK SMK Pasundan 2 Bandung') AS mitra,
+                l.status, l.catatan, l.created_at" .
+        $selectionFrom . " ORDER BY l.created_at DESC, l.id DESC",
+        $selectionParams
+    );
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="lamaran_masuk_' . date('Y-m-d') . '.csv"');
+    header('Cache-Control: no-store');
+    $out = fopen('php://output', 'wb');
+    fwrite($out, "\xEF\xBB\xBF");
+    fputcsv($out, [
+        'ID', 'Nama Pelamar', 'Email', 'No HP', 'Jurusan', 'Angkatan',
+        'Lowongan', 'Posisi', 'Perusahaan / Penerbit', 'Status', 'Catatan', 'Tanggal Lamar',
+    ], ',', '"', '');
+    foreach ($rows as $row) {
+        $row['status'] = ADMIN_APP_STATUSES[$row['status']] ?? $row['status'];
+        $cells = array_map(static function ($value) {
+            if (is_string($value) && preg_match('/\A(?:[\t\r\n]|[\p{Z}\p{C}]*[=+@\-])/u', $value)) {
+                return "'" . $value;
+            }
+            return $value ?? '-';
+        }, array_values($row));
+        fputcsv($out, $cells, ',', '"', '');
+    }
+    fclose($out);
+    exit;
+}
+
+$total = $statusFilter !== '' ? $stageStats[$statusFilter] : $stageStats['total'];
+$listUrl = adminJobUrl($listPath, $filters);
+$pagination = paginate($total, 15, $listUrl);
+
+$lamarans = $db->select(
+    "SELECT l.*, lo.judul AS lowongan_judul, lo.posisi,
+            a.id AS alumni_id, a.nama_lengkap, a.jurusan, a.tahun_lulus, a.foto_profil, a.no_hp AS no_telepon,
+            u.email, COALESCE(p.nama_perusahaan, 'BKK SMK Pasundan 2 Bandung') AS mitra_nama" .
+    $selectionFrom .
+    " ORDER BY l.created_at DESC, l.id DESC LIMIT {$pagination->per_page} OFFSET {$pagination->offset}",
+    $selectionParams
+);
+
+$lowongans = $db->select(
+    "SELECT id, judul, posisi FROM lowongan " . ($isBkk ? '' : 'WHERE perusahaan_id = ? ') . "ORDER BY created_at DESC",
+    $isBkk ? [] : [$company['id']]
+);
+$companyOptions = $isBkk ? $db->select("SELECT id, nama_perusahaan FROM perusahaan ORDER BY nama_perusahaan ASC") : [];
 $csrfToken = generateCSRFToken();
 
 $pageTitle = 'Lamaran Masuk';
-$pageSubtitle = $isBkk ? 'Tinjau dan perbarui status lamaran alumni.' : 'Kelola lamaran untuk lowongan perusahaan Anda.';
-$isDashboard = true;
-
-require_once __DIR__ . '/../../templates/header.php';
-require_once __DIR__ . '/../../templates/sidebar.php';
+$pageSubtitle = $isBkk
+    ? 'Tinjau berkas pelamar alumni, baca surat lamaran, dan perbarui tahapan seleksi BKK.'
+    : 'Tinjau pelamar pada lowongan perusahaan Anda dan perbarui status seleksinya.';
 ?>
+<?php require __DIR__ . '/../../templates/header.php'; ?>
+<?php require __DIR__ . '/../../templates/sidebar.php'; ?>
 
-<!-- Statistics Cards -->
-<div class="grid grid-cols-2 md:grid-cols-6 gap-4 mb-8">
-    <div class="bg-white rounded-xl p-4 shadow-sm border border-gray-100">
-        <div class="text-2xl font-bold text-gray-900"><?= number_format($stats['total']) ?></div>
-        <div class="text-xs text-gray-500">Total Lamaran</div>
-    </div>
-    <div class="bg-white rounded-xl p-4 shadow-sm border border-gray-100">
-        <div class="text-2xl font-bold text-gray-600"><?= number_format($stats['dikirim']) ?></div>
-        <div class="text-xs text-gray-500">Dikirim</div>
-    </div>
-    <div class="bg-white rounded-xl p-4 shadow-sm border border-gray-100">
-        <div class="text-2xl font-bold text-yellow-600"><?= number_format($stats['dilihat']) ?></div>
-        <div class="text-xs text-gray-500">Dilihat</div>
-    </div>
-    <div class="bg-white rounded-xl p-4 shadow-sm border border-gray-100">
-        <div class="text-2xl font-bold text-blue-600"><?= number_format($stats['diproses']) ?></div>
-        <div class="text-xs text-gray-500">Diproses</div>
-    </div>
-    <div class="bg-white rounded-xl p-4 shadow-sm border border-gray-100">
-        <div class="text-2xl font-bold text-green-600"><?= number_format($stats['diterima']) ?></div>
-        <div class="text-xs text-gray-500">Diterima</div>
-    </div>
-    <div class="bg-white rounded-xl p-4 shadow-sm border border-gray-100">
-        <div class="text-2xl font-bold text-red-600"><?= number_format($stats['ditolak']) ?></div>
-        <div class="text-xs text-gray-500">Ditolak</div>
-    </div>
-</div>
-
-<!-- Filters -->
-<div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100 mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
-    <form method="GET" class="flex items-center gap-3">
-        <select name="lowongan" onchange="this.form.submit()" class="px-4 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 min-w-[240px]">
-            <option value="">Semua Lowongan</option>
-            <?php foreach ($lowongans as $job): ?>
-                <option value="<?= $job['id'] ?>" <?= $filterLowongan == $job['id'] ? 'selected' : '' ?>>
-                    <?= e($job['judul']) ?> - <?= e($job['posisi'] ?? 'Posisi umum') ?>
-                </option>
-            <?php endforeach; ?>
-        </select>
-        <?php if ($filterLowongan): ?>
-            <a href="<?= base_url($listPath) ?>" class="p-2 border border-gray-300 rounded-lg text-gray-500 hover:bg-gray-50 transition" title="Clear Filter">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
-                </svg>
+<div class="admin-alumni">
+    <!-- Interactive Pipeline Stage Cards -->
+    <section class="ats-pipeline-grid" aria-label="Tahapan lamaran masuk">
+        <?php
+        $pipelineDefs = [
+            '' => ['label' => 'Total Lamaran', 'count' => $stageStats['total'], 'tone' => 'blue'],
+            'dikirim' => ['label' => 'Dikirim', 'count' => $stageStats['dikirim'], 'tone' => 'slate'],
+            'dilihat' => ['label' => 'Dilihat', 'count' => $stageStats['dilihat'], 'tone' => 'amber'],
+            'diproses' => ['label' => 'Diproses', 'count' => $stageStats['diproses'], 'tone' => 'blue'],
+            'diterima' => ['label' => 'Diterima', 'count' => $stageStats['diterima'], 'tone' => 'emerald'],
+            'ditolak' => ['label' => 'Ditolak', 'count' => $stageStats['ditolak'], 'tone' => 'rose'],
+        ];
+        foreach ($pipelineDefs as $stKey => $stMeta):
+            $isActive = $statusFilter === $stKey;
+            $cardQuery = $filters;
+            if ($stKey === '') {
+                unset($cardQuery['status']);
+            } else {
+                $cardQuery['status'] = $stKey;
+            }
+        ?>
+            <a class="ats-pipeline-card tone-<?= e($stMeta['tone']) ?><?= $isActive ? ' is-selected' : '' ?>"
+               href="<?= e(adminJobUrl($listPath, $cardQuery)) ?>">
+                <span class="ats-pipeline-count"><?= number_format($stMeta['count'], 0, ',', '.') ?></span>
+                <span class="ats-pipeline-label"><?= e($stMeta['label']) ?></span>
             </a>
-        <?php endif; ?>
-    </form>
-    <div class="text-sm text-gray-500">
-        Menampilkan <?= count($lamarans) ?> lamaran masuk.
-    </div>
-</div>
+        <?php endforeach; ?>
+    </section>
 
-<!-- Applications Table Card -->
-<div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
-    <?php if (empty($lamarans)): ?>
-        <div class="text-center py-12 px-4">
-            <svg class="mx-auto h-12 w-12 text-gray-400 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0a2 2 0 01-2 2H6a2 2 0 01-2-2m16 0V9a2 2 0 00-2-2H6a2 2 0 00-2 2v2"/>
-            </svg>
-            <h4 class="font-bold text-gray-700 mb-1">Belum ada lamaran</h4>
-            <p class="text-gray-500">
-                <?= $filterLowongan ? 'Tidak ada lamaran untuk lowongan yang dipilih.' : 'Lamaran pekerjaan dari pelamar akan muncul di sini.' ?>
-            </p>
+    <section class="alumni-admin-list" aria-labelledby="ats-list-title">
+        <div class="alumni-admin-intro">
+            <div>
+                <h2 id="ats-list-title">Daftar Pelamar &amp; Seleksi</h2>
+                <p>Menampilkan <?= number_format($total, 0, ',', '.') ?> lamaran<?= $filters ? ' sesuai filter aktif' : '' ?></p>
+            </div>
+            <div class="alumni-admin-actions">
+                <a class="alumni-admin-button" href="<?= e(adminJobUrl($listPath, $filters + ['export' => 'csv'])) ?>">Unduh CSV <span aria-hidden="true">↓</span></a>
+                <?php if ($isBkk): ?>
+                    <a class="alumni-admin-button" href="<?= e(base_url('/admin/lowongan')) ?>">Kelola Lowongan →</a>
+                <?php endif; ?>
+            </div>
         </div>
-    <?php else: ?>
-        <div class="overflow-x-auto">
-            <table class="w-full">
-                <thead class="bg-gray-50 border-b border-gray-100">
-                    <tr>
-                        <th class="px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Kandidat</th>
-                        <th class="px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Lowongan</th>
-                        <th class="px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Tanggal Lamar</th>
-                        <th class="px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase">CV</th>
-                        <th class="px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Status</th>
-                        <th class="px-6 py-3 text-center text-xs font-semibold text-gray-500 uppercase">Aksi</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-gray-100">
-                    <?php foreach ($lamarans as $lamaran): ?>
-                        <tr class="hover:bg-gray-50">
-                            <!-- Candidate -->
-                            <td class="px-6 py-4">
-                                <div class="flex items-center gap-3">
-                                    <span aria-hidden="true" class="flex h-10 w-10 items-center justify-center rounded-full bg-blue-100 font-bold text-blue-800"><?= e(getInitials($lamaran['nama_lengkap'])) ?></span>
+
+        <div class="alumni-admin-toolbar">
+            <form action="<?= e(base_url($listPath)) ?>" method="get" class="alumni-admin-filter <?= $isBkk ? 'is-ats-bkk-filter' : 'is-ats-partner-filter' ?>" role="search" aria-label="Cari dan saring lamaran masuk">
+                <div>
+                    <label for="ats-search">Cari kandidat / lowongan</label>
+                    <input type="search" id="ats-search" name="q" maxlength="120" value="<?= e($search) ?>" placeholder="Nama pelamar, email, atau judul lowongan">
+                </div>
+                <div>
+                    <label for="ats-job-filter">Lowongan</label>
+                    <select id="ats-job-filter" name="lowongan">
+                        <option value="">Semua lowongan</option>
+                        <?php foreach ($lowongans as $jobOpt): ?>
+                            <option value="<?= (int) $jobOpt['id'] ?>" <?= $filterLowongan === (string) $jobOpt['id'] ? 'selected' : '' ?>>
+                                <?= e((string) $jobOpt['judul']) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <?php if ($isBkk): ?>
+                    <div>
+                        <label for="ats-company-filter">Penerbit / Mitra</label>
+                        <select id="ats-company-filter" name="perusahaan">
+                            <option value="">Semua penerbit</option>
+                            <option value="bkk"<?= $filterPerusahaan === 'bkk' ? ' selected' : '' ?>>BKK SMK Pasundan 2</option>
+                            <?php foreach ($companyOptions as $co): ?>
+                                <option value="<?= (int) $co['id'] ?>"<?= $filterPerusahaan === (string) $co['id'] ? ' selected' : '' ?>><?= e((string) $co['nama_perusahaan']) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                <?php endif; ?>
+                <div>
+                    <label for="ats-status-filter">Tahap seleksi</label>
+                    <select id="ats-status-filter" name="status">
+                        <option value="">Semua tahap</option>
+                        <?php foreach (ADMIN_APP_STATUSES as $sVal => $sLbl): ?>
+                            <option value="<?= e($sVal) ?>"<?= $statusFilter === $sVal ? ' selected' : '' ?>><?= e($sLbl) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="alumni-admin-actions">
+                    <button type="submit" class="alumni-admin-button is-primary">Terapkan</button>
+                    <?php if ($filters): ?><a class="alumni-admin-link" href="<?= e(base_url($listPath)) ?>">Reset</a><?php endif; ?>
+                </div>
+            </form>
+        </div>
+
+        <?php if (!$lamarans): ?>
+            <div class="alumni-admin-empty">
+                <h3>Belum ada lamaran masuk</h3>
+                <p class="alumni-admin-muted" style="margin-top:.35rem;">
+                    <?= $filters ? 'Tidak ada kandidat yang cocok dengan filter tahap atau lowongan saat ini.' : 'Lamaran pekerjaan yang dikirim oleh alumni akan tampil otomatis di sini.' ?>
+                </p>
+                <?php if ($filters): ?>
+                    <a class="alumni-admin-link" style="margin-top:.6rem;" href="<?= e(base_url($listPath)) ?>">Reset Filter</a>
+                <?php endif; ?>
+            </div>
+        <?php else: ?>
+            <div class="alumni-admin-table-wrap" role="region" aria-labelledby="ats-list-title" tabindex="0">
+                <table class="alumni-admin-table is-ats-table" role="table">
+                    <thead role="rowgroup"><tr role="row">
+                        <th scope="col" role="columnheader">Kandidat</th>
+                        <th scope="col" role="columnheader">Lowongan &amp; Mitra</th>
+                        <th scope="col" role="columnheader">Berkas &amp; Pengantar</th>
+                        <th scope="col" role="columnheader">Tahap &amp; Tanggal</th>
+                        <th scope="col" role="columnheader">Tindak Lanjut</th>
+                    </tr></thead>
+                    <tbody role="rowgroup">
+                        <?php foreach ($lamarans as $lamaran): ?>
+                            <?php
+                            $appId = (int) $lamaran['id'];
+                            $avatarUrl = adminAlumniAvatar($lamaran['foto_profil'] ?? null);
+                            $candidateUrl = $isBkk ? base_url('/admin/alumni/detail?id=' . (int) $lamaran['alumni_id']) : null;
+                            $appStatus = (string) ($lamaran['status'] ?? 'dikirim');
+                            $statusTone = adminAppStatusTone($appStatus);
+                            $statusText = ADMIN_APP_STATUSES[$appStatus] ?? ucfirst($appStatus);
+                            $coverLetter = trim((string) ($lamaran['surat_lamaran'] ?? ''));
+                            $noteText = trim((string) ($lamaran['catatan'] ?? ''));
+                            ?>
+                            <tr role="row">
+                                <th scope="row" role="rowheader" class="alumni-admin-identity">
                                     <div>
-                                        <p class="font-bold text-gray-900"><?= e($lamaran['nama_lengkap']) ?></p>
-                                        <p class="text-xs text-gray-500"><?= e($lamaran['email']) ?> • <?= e($lamaran['no_telepon'] ?? '-') ?></p>
+                                        <span class="alumni-admin-avatar" aria-hidden="true">
+                                            <?php if ($avatarUrl): ?><img src="<?= e($avatarUrl) ?>" alt="" width="36" height="36" loading="lazy">
+                                            <?php else: ?><?= e(getInitials((string) $lamaran['nama_lengkap'])) ?><?php endif; ?>
+                                        </span>
+                                        <div class="alumni-admin-id-text">
+                                            <?php if ($candidateUrl): ?>
+                                                <a class="alumni-admin-name-link" href="<?= e($candidateUrl) ?>"><?= e((string) $lamaran['nama_lengkap']) ?></a>
+                                            <?php else: ?>
+                                                <span><?= e((string) $lamaran['nama_lengkap']) ?></span>
+                                            <?php endif; ?>
+                                            <span class="alumni-admin-submeta">
+                                                <?= e((string) $lamaran['email']) ?><?= !empty($lamaran['no_telepon']) ? ' · ' . e((string) $lamaran['no_telepon']) : '' ?>
+                                            </span>
+                                        </div>
                                     </div>
-                                </div>
-                            </td>
-
-                            <!-- Job title -->
-                            <td class="px-6 py-4">
-                                <p class="font-semibold text-gray-800"><?= e($lamaran['lowongan_judul']) ?></p>
-                                <p class="text-xs text-gray-500"><?= e($lamaran['posisi'] ?? 'Posisi umum') ?></p>
-                            </td>
-
-                            <!-- Date applied -->
-                            <td class="px-6 py-4">
-                                <p class="text-sm text-gray-700"><?= format_date($lamaran['created_at']) ?></p>
-                                <p class="text-xs text-gray-400"><?= time_ago($lamaran['created_at']) ?></p>
-                            </td>
-
-                            <!-- CV -->
-                            <td class="px-6 py-4">
-                                <?php if (!empty($lamaran['cv_path'])): ?>
-                                    <a href="<?= base_url('/lampiran?jenis=cv&id=' . $lamaran['id']) ?>" target="_blank" class="inline-flex items-center gap-1 text-sm font-semibold text-blue-600 hover:underline">
-                                        <svg class="w-4 h-4 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/>
-                                        </svg>
-                                        Lihat CV
+                                </th>
+                                <td role="cell" class="alumni-admin-program">
+                                    <a class="alumni-admin-name-link" href="<?= e(base_url('/lowongan/detail?id=' . (int) $lamaran['lowongan_id'])) ?>" target="_blank" rel="noopener noreferrer">
+                                        <?= e((string) $lamaran['lowongan_judul']) ?>
                                     </a>
-                                <?php else: ?>
-                                    <span class="text-xs text-gray-400">Tidak ada</span>
-                                <?php endif; ?>
-                            </td>
-
-                            <!-- Status -->
-                            <td class="px-6 py-4">
-                                <?= statusBadge($lamaran['status']) ?>
-                            </td>
-
-                            <td class="px-6 py-4">
-                                <form method="POST" class="flex items-center gap-2">
-                                    <input type="hidden" name="csrf_token" value="<?= e($csrfToken) ?>">
-                                    <input type="hidden" name="action" value="update_status">
-                                    <input type="hidden" name="lamaran_id" value="<?= $lamaran['id'] ?>">
-                                    <select name="status" aria-label="Status lamaran" class="rounded-lg border border-gray-300 p-2 text-sm">
-                                        <?php foreach (['dikirim', 'dilihat', 'diproses', 'diterima', 'ditolak'] as $status): ?>
-                                            <option value="<?= $status ?>" <?= $status === $lamaran['status'] ? 'selected' : '' ?>><?= statusLabel($status) ?></option>
-                                        <?php endforeach; ?>
-                                    </select>
-                                    <button type="submit" class="rounded-lg bg-blue-700 px-3 py-2 text-sm font-medium text-white">Simpan status</button>
-                                </form>
-                            </td>
-                        </tr>
-                    <?php endforeach; ?>
-                </tbody>
-            </table>
-        </div>
-    <?php endif; ?>
+                                    <span class="alumni-admin-muted">
+                                        <?= e((string) ($lamaran['posisi'] ?: 'Posisi umum')) ?><?= $isBkk ? ' · ' . e((string) $lamaran['mitra_nama']) : '' ?>
+                                    </span>
+                                </td>
+                                <td role="cell" class="alumni-admin-career">
+                                    <?php if (!empty($lamaran['cv_path'])): ?>
+                                        <a class="alumni-admin-name-link" href="<?= e(base_url('/lampiran?jenis=cv&id=' . $appId)) ?>" target="_blank" rel="noopener noreferrer">
+                                            Lihat CV (PDF) ↗
+                                        </a>
+                                    <?php else: ?>
+                                        <span class="alumni-admin-submeta">Tanpa file CV</span>
+                                    <?php endif; ?>
+                                    <?php if ($coverLetter !== ''): ?>
+                                        <details class="ats-letter-toggle">
+                                            <summary>Baca surat lamaran</summary>
+                                            <p><?= nl2br(e($coverLetter)) ?></p>
+                                        </details>
+                                    <?php endif; ?>
+                                </td>
+                                <td role="cell" class="alumni-admin-status">
+                                    <div class="alumni-admin-status-stack">
+                                        <span class="alumni-type-pill tone-<?= e($statusTone) ?>"><?= e($statusText) ?></span>
+                                        <span class="alumni-admin-vis"><?= e(format_date((string) $lamaran['created_at'], 'j M Y')) ?> · <?= e(time_ago((string) $lamaran['created_at'])) ?></span>
+                                        <?php if ($noteText !== ''): ?>
+                                            <span class="alumni-admin-submeta">Catatan: <?= e(truncate($noteText, 70)) ?></span>
+                                        <?php endif; ?>
+                                    </div>
+                                </td>
+                                <td role="cell" class="alumni-admin-row-action">
+                                    <form method="post" action="<?= e(adminJobUrl($listPath, $filters)) ?>" class="ats-followup-form">
+                                        <input type="hidden" name="csrf_token" value="<?= e($csrfToken) ?>">
+                                        <input type="hidden" name="action" value="update_status">
+                                        <input type="hidden" name="lamaran_id" value="<?= $appId ?>">
+                                        <div class="ats-followup-row">
+                                            <select name="status" aria-label="Tahap seleksi untuk <?= e((string) $lamaran['nama_lengkap']) ?>">
+                                                <?php foreach (ADMIN_APP_STATUSES as $stVal => $stLbl): ?>
+                                                    <option value="<?= e($stVal) ?>"<?= $stVal === $appStatus ? ' selected' : '' ?>><?= e($stLbl) ?></option>
+                                                <?php endforeach; ?>
+                                            </select>
+                                            <button type="submit" class="alumni-admin-button is-primary alumni-row-edit-btn">Simpan</button>
+                                        </div>
+                                        <input type="text" name="catatan" maxlength="500" value="<?= e($noteText) ?>" placeholder="Catatan tindak lanjut (opsional)">
+                                    </form>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+            <div class="alumni-admin-pages">
+                <p><?= e($pagination->info()) ?></p>
+                <?php if ($pagination->total_pages > 1): ?>
+                    <nav class="alumni-admin-actions" aria-label="Halaman daftar lamaran">
+                        <?php if ($pagination->current_page > 1): ?><a class="alumni-admin-link" rel="prev" href="<?= e($pagination->url($pagination->current_page - 1)) ?>">Sebelumnya</a><?php endif; ?>
+                        <?php if ($pagination->current_page < $pagination->total_pages): ?><a class="alumni-admin-link" rel="next" href="<?= e($pagination->url($pagination->current_page + 1)) ?>">Berikutnya</a><?php endif; ?>
+                    </nav>
+                <?php endif; ?>
+            </div>
+        <?php endif; ?>
+    </section>
 </div>
 
-<?php
-require_once __DIR__ . '/../../templates/footer_sidebar.php';
-require_once __DIR__ . '/../../templates/footer.php';
-?>
+<?php require __DIR__ . '/../../templates/footer_sidebar.php'; ?>
+</main>
+</body>
+</html>

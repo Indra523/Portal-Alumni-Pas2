@@ -1,232 +1,319 @@
 <?php
-require_once __DIR__ . '/../../config/config.php';
-require_once __DIR__ . '/../../config/session.php';
-require_once __DIR__ . '/../../lib/functions.php';
-require_once __DIR__ . '/../../lib/auth.php';
 
 requireRole('admin');
+require_once __DIR__ . '/../../lib/admin_jobs.php';
+require_once __DIR__ . '/../../lib/admin_perusahaan.php';
 
 $db = db();
+$indexPath = '/admin/lowongan';
+$filters = adminJobFilters($_GET);
+$statusFilter = $filters['status'] ?? 'all';
+$search = $filters['q'] ?? '';
+$tipeFilter = $filters['tipe'] ?? '';
+$perusahaanFilter = $filters['perusahaan'] ?? '';
 
-// Handle POST actions
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $action = $_POST['action'] ?? '';
-    $id = (int)($_POST['id'] ?? 0);
-
     csrfVerify();
+    $action = $_POST['action'] ?? '';
+    $id = filter_var($_POST['id'] ?? '', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    $redirectTarget = adminJobUrl($indexPath, $filters);
 
-    if ($action === 'activate' && $id > 0) {
-        $db->update("UPDATE lowongan SET status = 'active', updated_at = NOW() WHERE id = ?", [$id]);
-        logActivity(getUserId(), 'activate_lowongan', "Activated lowongan ID: $id");
-        setFlash('success', 'Lowongan berhasil diaktifkan.');
-        redirect('/admin/lowongan');
-    }
-
-    if ($action === 'close' && $id > 0) {
-        $db->update("UPDATE lowongan SET status = 'closed', updated_at = NOW() WHERE id = ?", [$id]);
-        logActivity(getUserId(), 'close_lowongan', "Closed lowongan ID: $id");
-        setFlash('success', 'Lowongan berhasil ditutup.');
-        redirect('/admin/lowongan');
-    }
-
-    if ($action === 'delete' && $id > 0) {
-        $removed = $db->delete(
-            "DELETE lo FROM lowongan lo LEFT JOIN lamaran l ON l.lowongan_id = lo.id
-             WHERE lo.id = ? AND l.id IS NULL", [$id]
-        );
-        if (!$removed) {
-            setFlash('warning', 'Lowongan memiliki riwayat lamaran atau sudah dihapus. Gunakan Tutup untuk menghentikan pendaftaran.');
-            redirect('/admin/lowongan');
+    if ($id) {
+        if ($action === 'activate') {
+            $db->update("UPDATE lowongan SET status = 'active', updated_at = NOW() WHERE id = ?", [$id]);
+            logActivity(getUserId(), 'activate_lowongan', "Activated lowongan ID: $id");
+            setFlash('success', 'Lowongan berhasil dibuka kembali.');
+        } elseif ($action === 'close') {
+            $db->update("UPDATE lowongan SET status = 'closed', updated_at = NOW() WHERE id = ?", [$id]);
+            logActivity(getUserId(), 'close_lowongan', "Closed lowongan ID: $id");
+            setFlash('success', 'Lowongan berhasil ditutup.');
+        } elseif ($action === 'delete') {
+            $removed = $db->delete(
+                "DELETE lo FROM lowongan lo LEFT JOIN lamaran l ON l.lowongan_id = lo.id
+                 WHERE lo.id = ? AND l.id IS NULL",
+                [$id]
+            );
+            if (!$removed) {
+                setFlash('warning', 'Lowongan memiliki riwayat lamaran sehingga tidak bisa dihapus. Gunakan Tutup untuk menghentikan pendaftaran.');
+            } else {
+                logActivity(getUserId(), 'delete_lowongan', "Deleted lowongan ID: $id");
+                setFlash('success', 'Lowongan berhasil dihapus.');
+            }
         }
-        logActivity(getUserId(), 'delete_lowongan', "Deleted lowongan ID: $id");
-        setFlash('success', 'Lowongan berhasil dihapus.');
-        redirect('/admin/lowongan');
     }
+    header('Location: ' . $redirectTarget, true, 303);
+    exit;
 }
 
-// Filter
-$statusFilter = $_GET['status'] ?? 'all';
-if (!in_array($statusFilter, ['all', 'buka', 'tutup'], true)) {
-    $statusFilter = 'all';
-}
-
-$whereClause = "WHERE 1=1";
+$from = " FROM lowongan l LEFT JOIN perusahaan p ON l.perusahaan_id = p.id ";
+$where = "WHERE 1=1";
 $params = [];
-if ($statusFilter === 'buka') {
-    $whereClause .= " AND l.status = 'active'";
-} elseif ($statusFilter === 'tutup') {
-    $whereClause .= " AND l.status = 'closed'";
+
+if ($tipeFilter !== '') {
+    $where .= ' AND l.tipe_kerja = ?';
+    $params[] = $tipeFilter;
+}
+if ($perusahaanFilter === 'bkk') {
+    $where .= ' AND l.perusahaan_id IS NULL';
+} elseif ($perusahaanFilter !== '') {
+    $where .= ' AND l.perusahaan_id = ?';
+    $params[] = (int) $perusahaanFilter;
+}
+if ($search !== '') {
+    $binding = '%' . strtr($search, ['=' => '==', '%' => '=%', '_' => '=_']) . '%';
+    $where .= " AND (l.judul LIKE ? ESCAPE '=' OR l.posisi LIKE ? ESCAPE '=' OR l.lokasi LIKE ? ESCAPE '=' OR COALESCE(p.nama_perusahaan, 'BKK SMK Pasundan 2 Bandung') LIKE ? ESCAPE '=')";
+    array_push($params, $binding, $binding, $binding, $binding);
 }
 
-$totalData = $db->count("SELECT COUNT(*) FROM lowongan l $whereClause", $params);
-$pagination = paginate($totalData, 15, base_url('/admin/lowongan?status=' . $statusFilter));
+$filteredFrom = $from . $where;
+$statusClause = match ($statusFilter) {
+    'buka' => " AND l.status = 'active'",
+    'tutup' => " AND l.status = 'closed'",
+    default => '',
+};
+$selection = $filteredFrom . $statusClause;
 
-$sql = "SELECT l.*, p.nama_perusahaan
-        FROM lowongan l
-        LEFT JOIN perusahaan p ON l.perusahaan_id = p.id
-        $whereClause
-        ORDER BY l.created_at DESC, l.id DESC
-        LIMIT {$pagination->per_page} OFFSET {$pagination->offset}";
-$lowongan = $db->select($sql, $params);
+if (($_GET['export'] ?? '') === 'csv') {
+    $records = $db->select(
+        "SELECT l.id, l.judul, l.posisi, COALESCE(p.nama_perusahaan, 'BKK SMK Pasundan 2 Bandung') AS penerbit,
+                l.lokasi, l.tipe_kerja, l.gaji_min, l.gaji_max, l.deadline, l.views,
+                (SELECT COUNT(*) FROM lamaran lm WHERE lm.lowongan_id = l.id) AS total_lamaran,
+                l.status, l.created_at" .
+        $selection . " ORDER BY l.created_at DESC, l.id DESC",
+        $params
+    );
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="lowongan_bkk_smk_pasundan2_' . date('Y-m-d') . '.csv"');
+    header('Cache-Control: no-store');
+    $output = fopen('php://output', 'wb');
+    fwrite($output, "\xEF\xBB\xBF");
+    fputcsv($output, [
+        'ID', 'Judul Lowongan', 'Posisi', 'Penerbit / Mitra', 'Lokasi', 'Tipe Kerja',
+        'Gaji Minimum', 'Gaji Maksimum', 'Deadline', 'Views', 'Total Pelamar', 'Status', 'Tanggal Dibuat',
+    ], ',', '"', '');
+    foreach ($records as $row) {
+        $row['tipe_kerja'] = ADMIN_JOB_TYPES[$row['tipe_kerja']] ?? $row['tipe_kerja'];
+        $row['status'] = ADMIN_JOB_STATUSES[$row['status']] ?? $row['status'];
+        $cells = array_map(static function ($value) {
+            if (is_string($value) && preg_match('/\A(?:[\t\r\n]|[\p{Z}\p{C}]*[=+@\-])/u', $value)) {
+                return "'" . $value;
+            }
+            return $value ?? '-';
+        }, array_values($row));
+        fputcsv($output, $cells, ',', '"', '');
+    }
+    fclose($output);
+    exit;
+}
 
-$countAll = $db->count("SELECT COUNT(*) FROM lowongan");
-$countBuka = $db->count("SELECT COUNT(*) FROM lowongan WHERE status = 'active'");
-$countTutup = $db->count("SELECT COUNT(*) FROM lowongan WHERE status = 'closed'");
+$counts = $db->selectOne(
+    "SELECT COUNT(*) AS all_count,
+            COUNT(CASE WHEN l.status = 'active' THEN 1 END) AS open_count,
+            COUNT(CASE WHEN l.status = 'closed' THEN 1 END) AS closed_count" . $filteredFrom,
+    $params
+);
+$countAll = (int) ($counts['all_count'] ?? 0);
+$countBuka = (int) ($counts['open_count'] ?? 0);
+$countTutup = (int) ($counts['closed_count'] ?? 0);
+$totalData = match ($statusFilter) {
+    'buka' => $countBuka,
+    'tutup' => $countTutup,
+    default => $countAll,
+};
 
-$tipeOptions = [
-    'fulltime' => 'Full-time',
-    'parttime' => 'Part-time',
-    'magang' => 'Magang',
-    'kontrak' => 'Kontrak'
-];
+$listUrl = adminJobUrl($indexPath, $filters);
+$pagination = paginate($totalData, 15, $listUrl);
+$returnFilters = $filters + ($pagination->current_page > 1 ? ['page' => $pagination->current_page] : []);
 
-$pageTitle = 'Manajemen Lowongan';
-$pageSubtitle = 'Kelola lowongan kerja yang tersedia';
-$isDashboard = true;
+$lowongan = $db->select(
+    "SELECT l.*, p.nama_perusahaan, p.logo AS company_logo,
+            (SELECT COUNT(*) FROM lamaran lm WHERE lm.lowongan_id = l.id) AS applicant_count" .
+    $selection .
+    " ORDER BY l.created_at DESC, l.id DESC LIMIT {$pagination->per_page} OFFSET {$pagination->offset}",
+    $params
+);
+$companyOptions = $db->select("SELECT id, nama_perusahaan FROM perusahaan ORDER BY nama_perusahaan ASC");
 
-require_once __DIR__ . '/../../templates/header.php';
-require_once __DIR__ . '/../../templates/sidebar.php';
+$pageTitle = 'Lowongan Kerja';
+$pageSubtitle = 'Kelola publikasi lowongan BKK, mitra industri, dan pantau jumlah pelamar.';
 ?>
+<?php require __DIR__ . '/../../templates/header.php'; ?>
+<?php require __DIR__ . '/../../templates/sidebar.php'; ?>
 
-<div class="p-6">
-    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
-        <div>
-            <h1 class="text-2xl font-bold text-gray-800"><?= e($pageTitle) ?></h1>
-            <p class="text-gray-500"><?= e($pageSubtitle) ?></p>
+<div class="admin-alumni">
+    <section class="alumni-admin-list" aria-labelledby="job-list-title">
+        <div class="alumni-admin-intro">
+            <div>
+                <h2 id="job-list-title">Daftar Lowongan Kerja</h2>
+                <p><?= number_format($totalData, 0, ',', '.') ?> lowongan<?= $filters ? ' sesuai filter' : ' tercatat' ?></p>
+            </div>
+            <div class="alumni-admin-actions">
+                <a class="alumni-admin-button" href="<?= e(adminJobUrl($indexPath, $filters + ['export' => 'csv'])) ?>">Unduh CSV <span aria-hidden="true">↓</span></a>
+                <a class="alumni-admin-button is-primary" href="<?= e(adminJobUrl('/admin/lowongan/tambah', $returnFilters)) ?>"><span aria-hidden="true">+</span> Tambah Lowongan</a>
+            </div>
         </div>
-        <div>
-            <a href="<?= base_url('/admin/lowongan/tambah') ?>"
-               class="px-4 py-2.5 bg-green-600 hover:bg-green-700 text-white rounded-lg text-sm font-semibold transition flex items-center gap-1.5 shadow-sm">
-                <i class="fas fa-plus"></i> Tambah Lowongan
-            </a>
+
+        <div class="alumni-admin-toolbar">
+            <nav class="alumni-admin-tabs" aria-label="Status lowongan">
+                <?php
+                $jobTabs = [
+                    'all' => ['Semua', $countAll],
+                    'buka' => ['Buka', $countBuka],
+                    'tutup' => ['Ditutup', $countTutup],
+                ];
+                foreach ($jobTabs as $tKey => [$tLabel, $tCount]):
+                    $tabFilters = ($tKey === 'all' ? [] : ['status' => $tKey]) + array_diff_key($filters, ['status' => true]);
+                ?>
+                    <a href="<?= e(adminJobUrl($indexPath, $tabFilters)) ?>"<?= $statusFilter === $tKey ? ' aria-current="page"' : '' ?>>
+                        <?= e($tLabel) ?> <span><?= number_format($tCount, 0, ',', '.') ?></span>
+                    </a>
+                <?php endforeach; ?>
+            </nav>
+
+            <form action="<?= e(base_url($indexPath)) ?>" method="get" class="alumni-admin-filter is-job-filter" role="search" aria-label="Cari dan saring lowongan">
+                <?php if ($statusFilter !== 'all'): ?><input type="hidden" name="status" value="<?= e($statusFilter) ?>"><?php endif; ?>
+                <div>
+                    <label for="job-search">Cari lowongan</label>
+                    <input type="search" id="job-search" name="q" maxlength="120" value="<?= e($search) ?>" placeholder="Judul, posisi, lokasi, atau perusahaan">
+                </div>
+                <div>
+                    <label for="job-company-filter">Penerbit / Mitra</label>
+                    <select id="job-company-filter" name="perusahaan">
+                        <option value="">Semua penerbit</option>
+                        <option value="bkk"<?= $perusahaanFilter === 'bkk' ? ' selected' : '' ?>>BKK SMK Pasundan 2 Bandung</option>
+                        <?php foreach ($companyOptions as $co): ?>
+                            <option value="<?= (int) $co['id'] ?>"<?= $perusahaanFilter === (string) $co['id'] ? ' selected' : '' ?>><?= e((string) $co['nama_perusahaan']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div>
+                    <label for="job-type-filter">Tipe kerja</label>
+                    <select id="job-type-filter" name="tipe">
+                        <option value="">Semua tipe</option>
+                        <?php foreach (ADMIN_JOB_TYPES as $tVal => $tLbl): ?>
+                            <option value="<?= e($tVal) ?>"<?= $tipeFilter === $tVal ? ' selected' : '' ?>><?= e($tLbl) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="alumni-admin-actions">
+                    <button type="submit" class="alumni-admin-button is-primary">Terapkan</button>
+                    <?php if ($filters): ?><a class="alumni-admin-link" href="<?= e(base_url($indexPath)) ?>">Reset</a><?php endif; ?>
+                </div>
+            </form>
         </div>
-    </div>
 
-    <?php if ($flash = getFlash()): ?>
-    <div class="mb-4 p-4 rounded-lg <?= $flash['type'] === 'success' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800' ?>">
-        <?= e($flash['message']) ?>
-    </div>
-    <?php endif; ?>
-
-    <div class="bg-white rounded-xl shadow-sm p-1 mb-6 inline-flex overflow-x-auto">
-        <a href="?status=all" class="px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap <?= $statusFilter === 'all' ? 'bg-blue-600 text-white' : 'text-gray-600 hover:bg-gray-100' ?>">
-            Semua <span class="ml-1 bg-gray-200 px-2 py-0.5 rounded-full text-xs"><?= $countAll ?></span>
-        </a>
-        <a href="?status=buka" class="px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap <?= $statusFilter === 'buka' ? 'bg-green-600 text-white' : 'text-gray-600 hover:bg-gray-100' ?>">
-            Buka <span class="ml-1 bg-green-200 text-green-800 px-2 py-0.5 rounded-full text-xs"><?= $countBuka ?></span>
-        </a>
-        <a href="?status=tutup" class="px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap <?= $statusFilter === 'tutup' ? 'bg-red-600 text-white' : 'text-gray-600 hover:bg-gray-100' ?>">
-            Ditutup <span class="ml-1 bg-red-200 text-red-800 px-2 py-0.5 rounded-full text-xs"><?= $countTutup ?></span>
-        </a>
-    </div>
-
-    <div class="bg-white rounded-xl shadow-sm overflow-hidden">
-        <div class="overflow-x-auto">
-            <table class="w-full">
-                <thead class="bg-gray-50">
-                    <tr>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Judul</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Perusahaan</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Lokasi</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Tipe</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Deadline</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Views</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Status</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Aksi</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-gray-200">
-                    <?php if (empty($lowongan)): ?>
-                    <tr>
-                        <td colspan="8" class="px-6 py-8 text-center text-gray-500">
-                            <svg class="mx-auto h-12 w-12 text-gray-400 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path>
-                            </svg>
-                            Tidak ada data lowongan
-                        </td>
-                    </tr>
-                    <?php else: ?>
-                    <?php foreach ($lowongan as $l): ?>
-                    <tr class="hover:bg-gray-50">
-                        <td class="px-6 py-4 font-medium text-gray-900"><?= e($l['judul']) ?></td>
-                        <td class="px-6 py-4 text-gray-600"><?= e($l['nama_perusahaan'] ?? 'BKK SMK Pasundan 2 Bandung') ?></td>
-                        <td class="px-6 py-4 text-gray-600"><?= e($l['lokasi'] ?? '-') ?></td>
-                        <td class="px-6 py-4">
+        <?php if (!$lowongan): ?>
+            <div class="alumni-admin-empty">
+                <h3>Tidak ada lowongan yang sesuai</h3>
+                <?php if ($filters): ?><a class="alumni-admin-link" href="<?= e(base_url($indexPath)) ?>">Lihat Semua Lowongan</a><?php endif; ?>
+            </div>
+        <?php else: ?>
+            <div class="alumni-admin-table-wrap" role="region" aria-labelledby="job-list-title" tabindex="0">
+                <table class="alumni-admin-table is-job-table" role="table">
+                    <thead role="rowgroup"><tr role="row">
+                        <th scope="col" role="columnheader">Lowongan &amp; Posisi</th>
+                        <th scope="col" role="columnheader">Penerbit / Mitra</th>
+                        <th scope="col" role="columnheader">Tipe &amp; Gaji</th>
+                        <th scope="col" role="columnheader">Pelamar &amp; Views</th>
+                        <th scope="col" role="columnheader">Status &amp; Batas</th>
+                        <th scope="col" role="columnheader">Aksi</th>
+                    </tr></thead>
+                    <tbody role="rowgroup">
+                        <?php foreach ($lowongan as $job): ?>
                             <?php
-                            $tipeConfig = [
-                                'fulltime' => 'bg-green-100 text-green-800',
-                                'parttime' => 'bg-blue-100 text-blue-800',
-                                'magang' => 'bg-yellow-100 text-yellow-800',
-                                'kontrak' => 'bg-purple-100 text-purple-800'
-                            ];
-                            $tipeClass = $tipeConfig[$l['tipe_kerja']] ?? 'bg-gray-100 text-gray-800';
+                            $jobId = (int) $job['id'];
+                            $isOpen = ($job['status'] ?? '') === 'active';
+                            $companyName = trim((string) ($job['nama_perusahaan'] ?? '')) ?: 'BKK SMK Pasundan 2 Bandung';
+                            $logoUrl = adminCompanyLogo($job['company_logo'] ?? null);
+                            $salaryMin = !empty($job['gaji_min']) ? (string) $job['gaji_min'] : null;
+                            $salaryMax = !empty($job['gaji_max']) ? (string) $job['gaji_max'] : null;
+                            $salaryText = ($salaryMin || $salaryMax) ? format_salary_range($salaryMin, $salaryMax) : 'Gaji negotiable';
+                            $typeKey = (string) ($job['tipe_kerja'] ?? '');
+                            $typeLabel = ADMIN_JOB_TYPES[$typeKey] ?? ucfirst($typeKey ?: '-');
+                            $typeTone = match ($typeKey) {
+                                'fulltime' => 'emerald',
+                                'parttime' => 'blue',
+                                'magang' => 'amber',
+                                'kontrak' => 'violet',
+                                default => 'slate',
+                            };
+                            $editUrl = adminJobUrl('/admin/lowongan/edit', ['id' => $jobId] + $returnFilters);
+                            $publicUrl = base_url('/lowongan/detail?id=' . $jobId);
+                            $applicantsUrl = base_url('/admin/lamaran?lowongan=' . $jobId);
+                            $deadlineText = !empty($job['deadline']) ? 's.d. ' . format_date((string) $job['deadline'], 'j M Y') : 'Tanpa batas tanggal';
                             ?>
-                            <span class="px-2 py-1 text-xs font-medium rounded-full <?= $tipeClass ?>">
-                                <?= $tipeOptions[$l['tipe_kerja']] ?? ucfirst($l['tipe_kerja'] ?? '-') ?>
-                            </span>
-                        </td>
-                        <td class="px-6 py-4 text-gray-600">
-                            <?= $l['deadline'] ? e(format_date($l['deadline'])) : 'Batas belum dicantumkan' ?>
-                        </td>
-                        <td class="px-6 py-4 text-gray-600"><?= number_format($l['views'] ?? 0) ?></td>
-                        <td class="px-6 py-4"><?= statusBadge($l['status']) ?></td>
-                        <td class="px-6 py-4">
-                            <div class="flex items-center gap-2">
-                                <a href="<?= e(base_url('/lowongan/detail?id=' . (int) $l['id'])) ?>" class="p-2 text-blue-600 hover:bg-blue-50 rounded-lg" title="Lihat detail">
-                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>
-                                    </svg>
-                                </a>
-                                <?php if ($l['status'] === 'active'): ?>
-                                <form method="POST" class="inline">
-                                    <?= csrfField() ?>
-                                    <input type="hidden" name="action" value="close">
-                                    <input type="hidden" name="id" value="<?= $l['id'] ?>">
-                                    <button type="submit" class="p-2 text-yellow-600 hover:bg-yellow-50 rounded-lg" title="Tutup">
-                                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"></path>
-                                        </svg>
-                                    </button>
-                                </form>
-                                <?php else: ?>
-                                <form method="POST" class="inline">
-                                    <?= csrfField() ?>
-                                    <input type="hidden" name="action" value="activate">
-                                    <input type="hidden" name="id" value="<?= $l['id'] ?>">
-                                    <button type="submit" class="p-2 text-green-600 hover:bg-green-50 rounded-lg" title="Aktifkan">
-                                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
-                                        </svg>
-                                    </button>
-                                </form>
-                                <?php endif; ?>
-                                <form method="POST" class="inline" onsubmit="return confirm('Yakin hapus?')">
-                                    <?= csrfField() ?>
-                                    <input type="hidden" name="action" value="delete">
-                                    <input type="hidden" name="id" value="<?= $l['id'] ?>">
-                                    <button type="submit" class="p-2 text-red-600 hover:bg-red-50 rounded-lg" title="Hapus">
-                                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
-                                        </svg>
-                                    </button>
-                                </form>
-                            </div>
-                        </td>
-                    </tr>
-                    <?php endforeach; ?>
-                    <?php endif; ?>
-                </tbody>
-            </table>
-        </div>
-
-        <?php if ($pagination->total_pages > 1): ?>
-        <div class="px-6 py-4 border-t border-gray-200">
-            <?= $pagination->render() ?>
-        </div>
+                            <tr role="row">
+                                <th scope="row" role="rowheader" class="alumni-admin-identity">
+                                    <div class="alumni-admin-id-text">
+                                        <a class="alumni-admin-name-link" href="<?= e($publicUrl) ?>" target="_blank" rel="noopener noreferrer"><?= e((string) $job['judul']) ?></a>
+                                        <span class="alumni-admin-submeta">
+                                            <?= e((string) ($job['posisi'] ?: 'Posisi umum')) ?> · <?= e((string) ($job['lokasi'] ?: '-')) ?>
+                                        </span>
+                                    </div>
+                                </th>
+                                <td role="cell" class="alumni-admin-program">
+                                    <div style="display:flex;align-items:center;gap:.55rem;">
+                                        <span class="alumni-admin-avatar" aria-hidden="true">
+                                            <?php if ($logoUrl): ?><img src="<?= e($logoUrl) ?>" alt="" width="34" height="34" loading="lazy">
+                                            <?php else: ?><?= e(getInitials($companyName)) ?><?php endif; ?>
+                                        </span>
+                                        <span><?= e($companyName) ?></span>
+                                    </div>
+                                </td>
+                                <td role="cell" class="alumni-admin-career">
+                                    <span class="alumni-type-pill tone-<?= e($typeTone) ?>"><?= e($typeLabel) ?></span>
+                                    <span class="alumni-admin-submeta"><?= e($salaryText) ?></span>
+                                </td>
+                                <td role="cell" class="alumni-admin-jobs">
+                                    <a class="alumni-admin-name-link" href="<?= e($applicantsUrl) ?>">
+                                        <?= number_format((int) $job['applicant_count'], 0, ',', '.') ?> pelamar
+                                    </a>
+                                    <span class="alumni-admin-submeta"><?= number_format((int) ($job['views'] ?? 0), 0, ',', '.') ?> dilihat</span>
+                                </td>
+                                <td role="cell" class="alumni-admin-status">
+                                    <div class="alumni-admin-status-stack">
+                                        <span class="alumni-admin-badge" data-status="<?= $isOpen ? 'active' : 'rejected' ?>"><?= $isOpen ? 'Buka' : 'Ditutup' ?></span>
+                                        <span class="alumni-admin-vis"><?= e($deadlineText) ?></span>
+                                    </div>
+                                </td>
+                                <td role="cell" class="alumni-admin-row-action">
+                                    <div class="alumni-admin-row-actions">
+                                        <a class="alumni-admin-button alumni-row-edit-btn" href="<?= e($editUrl) ?>">Edit</a>
+                                        <form method="post" action="<?= e(adminJobUrl($indexPath, $returnFilters)) ?>" style="display:inline;">
+                                            <?= csrfField() ?>
+                                            <input type="hidden" name="id" value="<?= $jobId ?>">
+                                            <button type="submit" name="action" value="<?= $isOpen ? 'close' : 'activate' ?>" class="alumni-admin-button alumni-row-edit-btn">
+                                                <?= $isOpen ? 'Tutup' : 'Buka' ?>
+                                            </button>
+                                        </form>
+                                        <?php if ((int) $job['applicant_count'] === 0): ?>
+                                            <form method="post" action="<?= e(adminJobUrl($indexPath, $returnFilters)) ?>" onsubmit="return confirm('Hapus lowongan ini?')" style="display:inline;">
+                                                <?= csrfField() ?>
+                                                <input type="hidden" name="id" value="<?= $jobId ?>">
+                                                <button type="submit" name="action" value="delete" class="alumni-admin-button alumni-row-edit-btn is-danger">Hapus</button>
+                                            </form>
+                                        <?php endif; ?>
+                                    </div>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+            <div class="alumni-admin-pages">
+                <p><?= e($pagination->info()) ?></p>
+                <?php if ($pagination->total_pages > 1): ?>
+                    <nav class="alumni-admin-actions" aria-label="Halaman daftar lowongan">
+                        <?php if ($pagination->current_page > 1): ?><a class="alumni-admin-link" rel="prev" href="<?= e($pagination->url($pagination->current_page - 1)) ?>">Sebelumnya</a><?php endif; ?>
+                        <?php if ($pagination->current_page < $pagination->total_pages): ?><a class="alumni-admin-link" rel="next" href="<?= e($pagination->url($pagination->current_page + 1)) ?>">Berikutnya</a><?php endif; ?>
+                    </nav>
+                <?php endif; ?>
+            </div>
         <?php endif; ?>
-    </div>
+    </section>
 </div>
 
-<?php require_once __DIR__ . '/../../templates/footer_sidebar.php'; ?>
-<?php require_once __DIR__ . '/../../templates/footer.php'; ?>
+<?php require __DIR__ . '/../../templates/footer_sidebar.php'; ?>
+</main>
+</body>
+</html>
