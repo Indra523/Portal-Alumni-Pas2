@@ -25,35 +25,183 @@ function getCommentFlash(): ?array {
     return null;
 }
 
-/**
- * Daftar kata tidak sehat (makian, SARA, pornografi, judi/spam)
- */
-function commentBlockedWords(): array {
+function commentFilterCategories(): array {
     return [
-        // Kata kasar / makian umum (Indonesia, daerah, Inggris)
+        'kasar' => 'Kata Kasar / Makian',
+        'sara_porno' => 'Pornografi / SARA',
+        'spam_judi' => 'Spam / Judi Online',
+        'umum' => 'Lainnya / Umum',
+    ];
+}
+
+/**
+ * Daftar bawaan kata & frasa tidak sehat (digunakan untuk seed awal & fallback)
+ */
+function commentDefaultFilterEntries(): array {
+    $entries = [];
+
+    $kasar = [
         'anjing', 'anjir', 'anjay', 'anjrit', 'anjrot', 'babi', 'bangsat', 'bajingan',
         'brengsek', 'bedebah', 'kampret', 'keparat', 'bangke', 'sialan', 'kurangajar',
         'goblok', 'goblog', 'tolol', 'idiot', 'bego', 'begok', 'bloon', 'dungu', 'oon',
         'bodoh', 'geblek', 'gila', 'sinting', 'sarap', 'setan', 'iblis', 'jahanam',
-        'kontol', 'memek', 'jembut', 'pepek', 'ngentot', 'entot', 'ngewe', 'ewe',
-        'perek', 'pelacur', 'lonte', 'sundal', 'jalang', 'jablay', 'bitch', 'fuck',
-        'fucking', 'shit', 'asshole', 'bastard', 'dick', 'pussy', 'whore', 'slut',
-        'bokep', 'porno', 'pornografi', 'bugil', 'mesum', 'cabul',
+        'bitch', 'fuck', 'fucking', 'shit', 'asshole', 'bastard', 'dick', 'pussy', 'whore', 'slut',
         'taik', 'tai', 'taek', 'berak', 'kencing', 'bacot', 'cocot', 'congormu', 'congor',
         'kimak', 'pukimak', 'puki', 'jancok', 'jancuk', 'cukimai', 'cok', 'asu',
         'kehed', 'sia', 'jurig', 'koplok', 'belegug', 'boloho',
-        // Spam judi online & penipuan
+    ];
+    foreach ($kasar as $w) {
+        $entries[] = ['kata' => $w, 'jenis' => 'kata', 'kategori' => 'kasar'];
+    }
+
+    $saraPorno = [
+        'kontol', 'memek', 'jembut', 'pepek', 'ngentot', 'entot', 'ngewe', 'ewe',
+        'perek', 'pelacur', 'lonte', 'sundal', 'jalang', 'jablay',
+        'bokep', 'porno', 'pornografi', 'bugil', 'mesum', 'cabul',
+    ];
+    foreach ($saraPorno as $w) {
+        $entries[] = ['kata' => $w, 'jenis' => 'kata', 'kategori' => 'sara_porno'];
+    }
+
+    $spamJudi = [
         'judol', 'judi', 'slotgacor', 'gacor', 'maxwin', 'togel', 'sbobet', 'casino',
         'jackpot', 'scatter', 'zeus', 'bo',
     ];
+    foreach ($spamJudi as $w) {
+        $entries[] = ['kata' => $w, 'jenis' => 'kata', 'kategori' => 'spam_judi'];
+    }
+
+    $phrasesKasar = ['anak haram', 'otak udang'];
+    foreach ($phrasesKasar as $p) {
+        $entries[] = ['kata' => $p, 'jenis' => 'frasa', 'kategori' => 'kasar'];
+    }
+
+    $phrasesSpam = [
+        'slot gacor', 'situs gacor', 'link gacor', 'judi online', 'main slot',
+        'bonus new member', 'pinjaman online', 'jasa joki', 'open bo',
+    ];
+    foreach ($phrasesSpam as $p) {
+        $entries[] = ['kata' => $p, 'jenis' => 'frasa', 'kategori' => 'spam_judi'];
+    }
+
+    return $entries;
+}
+
+function commentFilterTableAvailable(): bool {
+    static $available = null;
+    if ($available === null) {
+        $available = (bool) db()->selectOne(
+            'SELECT 1 FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?',
+            ['komentar_filter_kata']
+        );
+    }
+    return $available;
+}
+
+/**
+ * Seed daftar kata bawaan ke database (tidak menimpa kata yang sudah ada)
+ */
+function commentSeedDefaultFilters(?int $adminId = null): int {
+    if (!commentFilterTableAvailable()) {
+        return 0;
+    }
+    $db = db();
+    $inserted = 0;
+    foreach (commentDefaultFilterEntries() as $item) {
+        $rows = $db->update(
+            'INSERT IGNORE INTO komentar_filter_kata (kata, jenis, kategori, is_active, created_by) VALUES (?, ?, ?, 1, ?)',
+            [$item['kata'], $item['jenis'], $item['kategori'], $adminId]
+        );
+        $inserted += $rows;
+    }
+    return $inserted;
+}
+
+/**
+ * Ambil daftar kata dan frasa aktif dari database (atau fallback bawaan jika tabel belum ada)
+ */
+function commentActiveFilterLists(bool $refresh = false): array {
+    static $cache = null;
+    if ($cache !== null && !$refresh) {
+        return $cache;
+    }
+
+    if (!commentFilterTableAvailable()) {
+        $words = [];
+        $phrases = [];
+        foreach (commentDefaultFilterEntries() as $item) {
+            if ($item['jenis'] === 'frasa') {
+                $phrases[] = $item['kata'];
+            } else {
+                $words[] = $item['kata'];
+            }
+        }
+        $cache = ['words' => $words, 'phrases' => $phrases];
+        return $cache;
+    }
+
+    $rows = db()->select('SELECT kata, jenis FROM komentar_filter_kata WHERE is_active = 1');
+    $words = [];
+    $phrases = [];
+    foreach ($rows as $r) {
+        $val = trim(mb_strtolower((string) $r['kata'], 'UTF-8'));
+        if ($val === '') continue;
+        if (($r['jenis'] ?? 'kata') === 'frasa' || str_contains($val, ' ')) {
+            $phrases[] = $val;
+        } else {
+            $words[] = $val;
+        }
+    }
+
+    $cache = ['words' => $words, 'phrases' => $phrases];
+    return $cache;
+}
+
+function commentBlockedWords(): array {
+    return commentActiveFilterLists()['words'];
 }
 
 function commentBlockedPhrases(): array {
-    return [
-        'slot gacor', 'situs gacor', 'link gacor', 'judi online', 'main slot',
-        'bonus new member', 'pinjaman online', 'jasa joki',
-        'open bo', 'anak haram', 'otak udang',
-    ];
+    return commentActiveFilterLists()['phrases'];
+}
+
+/**
+ * Tambah satu atau beberapa kata/frasa (dipisah koma atau baris baru) ke tabel filter
+ */
+function commentAddFilterEntries(string $rawInput, string $kategori = 'umum', ?int $adminId = null): array {
+    $allowedCats = array_keys(commentFilterCategories());
+    if (!in_array($kategori, $allowedCats, true)) {
+        $kategori = 'umum';
+    }
+
+    $parts = preg_split('/[\r\n,]+/u', $rawInput) ?: [];
+    $added = 0;
+    $skipped = 0;
+    $invalid = 0;
+    $db = db();
+
+    foreach ($parts as $part) {
+        $clean = trim(preg_replace('/\s+/u', ' ', mb_strtolower($part, 'UTF-8')) ?? '');
+        if ($clean === '') continue;
+        $len = mb_strlen($clean, 'UTF-8');
+        if ($len < 2 || $len > 80) {
+            $invalid++;
+            continue;
+        }
+        $jenis = str_contains($clean, ' ') ? 'frasa' : 'kata';
+        $affected = $db->update(
+            'INSERT IGNORE INTO komentar_filter_kata (kata, jenis, kategori, is_active, created_by) VALUES (?, ?, ?, 1, ?)',
+            [$clean, $jenis, $kategori, $adminId]
+        );
+        if ($affected > 0) {
+            $added++;
+        } else {
+            $skipped++;
+        }
+    }
+
+    commentActiveFilterLists(true);
+    return ['added' => $added, 'skipped' => $skipped, 'invalid' => $invalid];
 }
 
 function commentNormalizeLeetspeak(string $text): string {
@@ -97,9 +245,10 @@ function commentCheckHealth(string $text, bool $isAdmin = false): array {
 
     $lower = mb_strtolower($clean, 'UTF-8');
     $leet = commentNormalizeLeetspeak($clean);
+    $lists = commentActiveFilterLists();
 
     // 1. Cek frasa terlarang
-    foreach (commentBlockedPhrases() as $phrase) {
+    foreach ($lists['phrases'] as $phrase) {
         if (preg_match('/(?<![a-z0-9])' . preg_quote($phrase, '/') . '(?![a-z0-9])/u', $lower)
             || preg_match('/(?<![a-z0-9])' . preg_quote($phrase, '/') . '(?![a-z0-9])/u', $leet)) {
             return [
@@ -111,35 +260,37 @@ function commentCheckHealth(string $text, bool $isAdmin = false): array {
     }
 
     // 2. Cek kata terlarang dengan batas kata ketat (cegah false positive substring)
-    $words = commentBlockedWords();
-    foreach ([$lower, $leet] as $candidate) {
-        $tokens = preg_split('/[^a-z0-9]+/u', $candidate, -1, PREG_SPLIT_NO_EMPTY);
-        foreach ($tokens as $tok) {
-            $squashed = preg_replace('/(.)\1{2,}/u', '$1', $tok);
-            $doubleSquashed = preg_replace('/(.)\1+/u', '$1', $tok);
-            if (in_array($tok, $words, true)
-                || in_array($squashed, $words, true)
-                || in_array($doubleSquashed, $words, true)) {
-                return [
-                    'ok' => false,
-                    'reason' => 'Kata tidak pantas/spam',
-                    'message' => 'Komentar mengandung kata yang kurang pantas atau terindikasi spam. Mohon gunakan bahasa yang sehat dan santun.',
-                ];
+    $words = $lists['words'];
+    if ($words) {
+        foreach ([$lower, $leet] as $candidate) {
+            $tokens = preg_split('/[^a-z0-9]+/u', $candidate, -1, PREG_SPLIT_NO_EMPTY);
+            foreach ($tokens as $tok) {
+                $squashed = preg_replace('/(.)\1{2,}/u', '$1', $tok);
+                $doubleSquashed = preg_replace('/(.)\1+/u', '$1', $tok);
+                if (in_array($tok, $words, true)
+                    || in_array($squashed, $words, true)
+                    || in_array($doubleSquashed, $words, true)) {
+                    return [
+                        'ok' => false,
+                        'reason' => 'Kata tidak pantas/spam',
+                        'message' => 'Komentar mengandung kata yang kurang pantas atau terindikasi spam. Mohon gunakan bahasa yang sehat dan santun.',
+                    ];
+                }
             }
         }
-    }
 
-    // 3. Cek trik spasi/titik antarhuruf tunggal (mis. "a n j i n g" atau "j.u.d.o.l")
-    $collapsedSpaces = preg_replace('/(?<=\b[a-z0-9])[\s.\-_*]+(?=[a-z0-9]\b)/u', '', $leet);
-    if ($collapsedSpaces && $collapsedSpaces !== $leet) {
-        $tokens = preg_split('/[^a-z0-9]+/u', $collapsedSpaces, -1, PREG_SPLIT_NO_EMPTY);
-        foreach ($tokens as $tok) {
-            if (mb_strlen($tok, 'UTF-8') >= 4 && in_array($tok, $words, true)) {
-                return [
-                    'ok' => false,
-                    'reason' => 'Kata terlarang tersamarkan',
-                    'message' => 'Komentar mengandung kata yang tidak sesuai etika komunitas portal. Mohon gunakan bahasa yang santun.',
-                ];
+        // 3. Cek trik spasi/titik antarhuruf tunggal (mis. "a n j i n g" atau "j.u.d.o.l")
+        $collapsedSpaces = preg_replace('/(?<=\b[a-z0-9])[\s.\-_*]+(?=[a-z0-9]\b)/u', '', $leet);
+        if ($collapsedSpaces && $collapsedSpaces !== $leet) {
+            $tokens = preg_split('/[^a-z0-9]+/u', $collapsedSpaces, -1, PREG_SPLIT_NO_EMPTY);
+            foreach ($tokens as $tok) {
+                if (mb_strlen($tok, 'UTF-8') >= 4 && in_array($tok, $words, true)) {
+                    return [
+                        'ok' => false,
+                        'reason' => 'Kata terlarang tersamarkan',
+                        'message' => 'Komentar mengandung kata yang tidak sesuai etika komunitas portal. Mohon gunakan bahasa yang santun.',
+                    ];
+                }
             }
         }
     }
