@@ -166,6 +166,13 @@
 .alumni-admin-table thead th:nth-child(3) { width: 20%; }
 .alumni-admin-table thead th:nth-child(4) { width: 13%; }
 .alumni-admin-table thead th:nth-child(5) { width: 19%; }
+
+.alumni-admin-table.is-partner-table thead th:nth-child(1) { width: 24%; }
+.alumni-admin-table.is-partner-table thead th:nth-child(2) { width: 16%; }
+.alumni-admin-table.is-partner-table thead th:nth-child(3) { width: 22%; }
+.alumni-admin-table.is-partner-table thead th:nth-child(4) { width: 11%; }
+.alumni-admin-table.is-partner-table thead th:nth-child(5) { width: 10%; }
+.alumni-admin-table.is-partner-table thead th:nth-child(6) { width: 17%; }
 .alumni-admin-table tbody tr:nth-child(even) { background: #fbfcff; }
 .alumni-admin-table tbody tr:hover { background: #f4f8ff; }
 .alumni-admin-table tbody tr { border-top: 1px solid var(--alumni-line); }
@@ -270,6 +277,7 @@
 
 @container alumni-admin (min-width: 56rem) {
     .alumni-admin-filter { grid-template-columns: minmax(11rem, 1.5fr) repeat(3, minmax(8.5rem, 1fr)) auto; }
+    .alumni-admin-filter.is-partner-filter { grid-template-columns: minmax(14rem, 1.8fr) minmax(11rem, 1fr) auto; }
     .alumni-admin-filter > :first-of-type,
     .alumni-admin-filter > .alumni-admin-actions { grid-column: auto; }
     .alumni-admin-profile-secondary { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
@@ -300,6 +308,10 @@
     .alumni-admin-program { grid-area: program; }
     .alumni-admin-status { grid-area: status; justify-self: end; }
     .alumni-admin-career { grid-area: career; color: var(--alumni-muted); }
+    .alumni-admin-jobs { grid-area: jobs; color: var(--alumni-muted); }
+    .alumni-admin-table.is-partner-table tbody tr {
+        grid-template-areas: "identity status" "program program" "career career" "jobs jobs" "action action";
+    }
     .alumni-admin-row-action { grid-area: action; justify-self: start; }
     .alumni-admin-row-action > a { padding-inline: .45rem; }
 }

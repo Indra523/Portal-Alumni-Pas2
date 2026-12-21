@@ -81,6 +81,8 @@ $routes = [
     '/admin/alumni/detail' => ['file' => __DIR__ . '/pages/admin/alumni_detail.php', 'title' => 'Detail Alumni', 'role' => 'admin'],
     '/admin/perusahaan' => ['file' => __DIR__ . '/pages/admin/perusahaan.php', 'title' => 'Kelola Perusahaan', 'role' => 'admin'],
     '/admin/perusahaan/tambah' => ['file' => __DIR__ . '/pages/admin/perusahaan_tambah.php', 'title' => 'Tambah Perusahaan', 'role' => 'admin'],
+    '/admin/perusahaan/edit' => ['file' => __DIR__ . '/pages/admin/perusahaan_edit.php', 'title' => 'Edit Perusahaan', 'role' => 'admin'],
+    '/admin/perusahaan/detail' => ['file' => __DIR__ . '/pages/admin/perusahaan_detail.php', 'title' => 'Detail Perusahaan', 'role' => 'admin'],
     '/admin/tracer-study' => ['file' => __DIR__ . '/pages/admin/tracer_study.php', 'title' => 'Tracer Study', 'role' => 'admin'],
     '/admin/lamaran' => ['file' => __DIR__ . '/pages/perusahaan/lamaran.php', 'title' => 'Lamaran Masuk', 'role' => 'admin'],
     '/admin/lowongan' => ['file' => __DIR__ . '/pages/admin/lowongan.php', 'title' => 'Kelola Lowongan', 'role' => 'admin'],

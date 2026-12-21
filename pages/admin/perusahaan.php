@@ -1,288 +1,225 @@
 <?php
-require_once __DIR__ . '/../../config/config.php';
-require_once __DIR__ . '/../../config/session.php';
-require_once __DIR__ . '/../../lib/functions.php';
-require_once __DIR__ . '/../../lib/auth.php';
 
 requireRole('admin');
+require_once __DIR__ . '/../../lib/admin_perusahaan.php';
 
 $db = db();
+$indexPath = '/admin/perusahaan';
+$filters = adminCompanyFilters($_GET);
+$status = $filters['status'] ?? 'all';
+$search = $filters['q'] ?? '';
+$bidang = $filters['bidang'] ?? '';
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    csrfVerify();
+$from = " FROM perusahaan p JOIN users u ON u.id = p.user_id ";
+$where = "WHERE u.role = 'perusahaan'";
+$params = [];
+if ($bidang !== '') {
+    $where .= ' AND p.bidang_usaha = ?';
+    $params[] = $bidang;
+}
+if ($search !== '') {
+    $binding = '%' . strtr($search, ['=' => '==', '%' => '=%', '_' => '=_']) . '%';
+    $where .= " AND (p.nama_perusahaan LIKE ? ESCAPE '=' OR p.bidang_usaha LIKE ? ESCAPE '=' OR p.contact_person LIKE ? ESCAPE '=' OR u.email LIKE ? ESCAPE '=' OR p.email LIKE ? ESCAPE '=')";
+    array_push($params, $binding, $binding, $binding, $binding, $binding);
+}
 
-    $action = $_POST['action'] ?? '';
-    $id = filter_var($_POST['id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-    if ($id !== false && in_array($action, ['approve', 'reject'], true)) {
-        $approved = $action === 'approve';
-        $updated = $db->update(
-            "UPDATE perusahaan p JOIN users u ON u.id = p.user_id
-             SET p.status = ?, u.status = ? WHERE p.id = ? AND u.role = 'perusahaan' AND u.status = 'pending'",
-            [$approved ? 'approved' : 'rejected', $approved ? 'active' : 'rejected', $id]
-        );
+$filteredFrom = $from . $where;
+$selection = $filteredFrom . ($status !== 'all' ? ' AND u.status = ?' : '');
+$selectedParams = $status !== 'all' ? array_merge($params, [$status]) : $params;
 
-        if ($updated) {
-            logActivity(getUserId(), $action . '_perusahaan', "Verifikasi perusahaan ID: $id");
-            setFlash('success', $approved ? 'Perusahaan berhasil disetujui.' : 'Perusahaan berhasil ditolak.');
-        } else {
-            setFlash('warning', 'Pendaftaran perusahaan sudah diproses atau tidak ditemukan.');
-        }
-        header('Location: ' . base_url('/admin/perusahaan'), true, 303);
-        exit;
+if (($_GET['export'] ?? '') === 'csv') {
+    $records = $db->select(
+        'SELECT p.id, p.nama_perusahaan, p.bidang_usaha, p.contact_person, p.no_telp, p.email AS company_email,
+                u.email AS login_email, p.website, p.alamat, u.status, p.created_at' .
+        $selection . ' ORDER BY p.created_at DESC, p.id DESC',
+        $selectedParams
+    );
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="mitra_perusahaan_smk_pasundan2_' . date('Y-m-d') . '.csv"');
+    header('Cache-Control: no-store');
+    $output = fopen('php://output', 'wb');
+    fwrite($output, "\xEF\xBB\xBF");
+    fputcsv($output, [
+        'ID', 'Nama Perusahaan', 'Bidang Usaha', 'Contact Person', 'No Telepon', 'Email Resmi',
+        'Email Login', 'Website', 'Alamat', 'Status Akun', 'Tanggal Terdaftar',
+    ], ',', '"', '');
+    foreach ($records as $row) {
+        $row['status'] = ADMIN_COMPANY_STATES[$row['status']] ?? $row['status'];
+        $cells = array_map(static function ($value) {
+            if (is_string($value) && preg_match('/\A(?:[\t\r\n]|[\p{Z}\p{C}]*[=+@\-])/u', $value)) {
+                return "'" . $value;
+            }
+            return $value ?? '-';
+        }, array_values($row));
+        fputcsv($output, $cells, ',', '"', '');
+    }
+    fclose($output);
+    exit;
+}
+
+$totalByStatus = array_fill_keys(array_keys(ADMIN_COMPANY_STATES), 0);
+foreach ($db->select('SELECT u.status, COUNT(*) AS total' . $filteredFrom . ' GROUP BY u.status', $params) as $agg) {
+    if (isset($totalByStatus[$agg['status']])) {
+        $totalByStatus[$agg['status']] = (int) $agg['total'];
     }
 }
+$total = $status === 'all' ? array_sum($totalByStatus) : $totalByStatus[$status];
+$listUrl = adminCompanyUrl($indexPath, $filters);
+$pagination = paginate($total, 15, $listUrl);
+$returnFilters = $filters + ($pagination->current_page > 1 ? ['page' => $pagination->current_page] : []);
 
-$statusFilter = $_GET['status'] ?? 'all';
+$companies = $db->select(
+    "SELECT p.id, p.nama_perusahaan, p.bidang_usaha, p.logo, p.website, p.contact_person,
+            p.no_telp, p.email AS company_email, p.created_at, u.email AS login_email, u.status AS user_status,
+            (SELECT COUNT(*) FROM lowongan lo WHERE lo.perusahaan_id = p.id) AS total_jobs,
+            (SELECT COUNT(*) FROM lowongan lo WHERE lo.perusahaan_id = p.id AND lo.status = 'active') AS active_jobs" .
+    $selection .
+    " ORDER BY p.created_at DESC, p.id DESC LIMIT {$pagination->per_page} OFFSET {$pagination->offset}",
+    $selectedParams
+);
+$sectors = $db->select("SELECT DISTINCT bidang_usaha FROM perusahaan WHERE bidang_usaha IS NOT NULL AND bidang_usaha <> '' ORDER BY bidang_usaha");
 
-// Pagination
-$page = isset($_GET['page']) ? max(1, (int)$_GET['page']) : 1;
-$perPage = 10;
-$offset = ($page - 1) * $perPage;
-
-// Search
-$search = $_GET['search'] ?? '';
-
-$where = "WHERE p.nama_perusahaan LIKE ?";
-$params = ['%' . $search . '%'];
-if ($statusFilter !== 'all') {
-    $where .= " AND u.status = ?";
-    $params[] = $statusFilter === 'approved' ? 'active' : $statusFilter;
-}
-
-// Count total
-$totalData = $db->count("SELECT COUNT(*) FROM perusahaan p JOIN users u ON p.user_id = u.id $where", $params);
-$totalPages = ceil($totalData / $perPage);
-
-// Fetch data
-$sql = "SELECT p.*, u.email, u.status as user_status FROM perusahaan p JOIN users u ON p.user_id = u.id $where ORDER BY p.created_at DESC LIMIT $perPage OFFSET $offset";
-$perusahaan = $db->select($sql, $params);
-
-// Count by status
-$countAll = $db->count("SELECT COUNT(*) FROM perusahaan");
-$countPending = $db->count("SELECT COUNT(*) FROM perusahaan p JOIN users u ON p.user_id = u.id WHERE u.status = 'pending'");
-$countApproved = $db->count("SELECT COUNT(*) FROM perusahaan p JOIN users u ON p.user_id = u.id WHERE u.status = 'active'");
-$countRejected = $db->count("SELECT COUNT(*) FROM perusahaan p JOIN users u ON p.user_id = u.id WHERE u.status = 'rejected'");
-
-$csrfToken = generateCSRFToken();
-
-$pageTitle = 'Manajemen Perusahaan';
-$pageSubtitle = 'Kelola data perusahaan yang terdaftar di portal';
-$isDashboard = true;
-
-require_once __DIR__ . '/../../templates/header.php';
-require_once __DIR__ . '/../../templates/sidebar.php';
+$pageTitle = 'Mitra Perusahaan';
+$pageSubtitle = 'Verifikasi mitra BKK, kelola profil industri, dan pantau lowongan aktif.';
 ?>
+<?php require __DIR__ . '/../../templates/header.php'; ?>
+<?php require __DIR__ . '/../../templates/sidebar.php'; ?>
 
-<div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
-    <div>
-        <h1 class="text-2xl font-bold text-gray-800"><?= e($pageTitle) ?></h1>
-        <p class="text-gray-500"><?= e($pageSubtitle) ?></p>
-    </div>
-    <div>
-        <a href="<?= base_url('/admin/perusahaan/tambah') ?>"
-           class="px-4 py-2.5 bg-green-600 hover:bg-green-700 text-white rounded-lg text-sm font-semibold transition flex items-center gap-1.5 shadow-sm">
-            <i class="fas fa-plus"></i> Tambah Perusahaan
-        </a>
-    </div>
-</div>
-
-    <!-- Filter Tabs -->
-    <div class="bg-white rounded-xl shadow-sm p-1 mb-6 inline-flex overflow-x-auto">
-        <a href="?status=all&search=<?= e($search) ?>" class="px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap <?= $statusFilter === 'all' ? 'bg-blue-600 text-white' : 'text-gray-600 hover:bg-gray-100' ?>">
-            Semua <span class="ml-1 bg-gray-200 px-2 py-0.5 rounded-full text-xs"><?= $countAll ?></span>
-        </a>
-        <a href="?status=pending&search=<?= e($search) ?>" class="px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap <?= $statusFilter === 'pending' ? 'bg-yellow-500 text-white' : 'text-gray-600 hover:bg-gray-100' ?>">
-            Pending <span class="ml-1 bg-yellow-200 text-yellow-800 px-2 py-0.5 rounded-full text-xs"><?= $countPending ?></span>
-        </a>
-        <a href="?status=approved&search=<?= e($search) ?>" class="px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap <?= $statusFilter === 'approved' ? 'bg-green-600 text-white' : 'text-gray-600 hover:bg-gray-100' ?>">
-            Approved <span class="ml-1 bg-green-200 text-green-800 px-2 py-0.5 rounded-full text-xs"><?= $countApproved ?></span>
-        </a>
-        <a href="?status=rejected&search=<?= e($search) ?>" class="px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap <?= $statusFilter === 'rejected' ? 'bg-red-600 text-white' : 'text-gray-600 hover:bg-gray-100' ?>">
-            Rejected <span class="ml-1 bg-red-200 text-red-800 px-2 py-0.5 rounded-full text-xs"><?= $countRejected ?></span>
-        </a>
-    </div>
-
-    <!-- Search -->
-    <div class="bg-white rounded-xl shadow-sm p-4 mb-6">
-        <form method="GET" class="flex flex-col md:flex-row gap-4">
-            <input type="hidden" name="status" value="<?= e($statusFilter) ?>">
-            <div class="flex-1">
-                <input type="text" name="search" value="<?= e($search) ?>" placeholder="Cari nama perusahaan..."
-                    class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+<div class="admin-alumni">
+    <section class="alumni-admin-list" aria-labelledby="partner-list-title">
+        <div class="alumni-admin-intro">
+            <div>
+                <h2 id="partner-list-title">Daftar Mitra Perusahaan</h2>
+                <p><?= number_format($total, 0, ',', '.') ?> perusahaan<?= $filters ? ' sesuai filter' : ' terdaftar' ?></p>
             </div>
-            <button type="submit" class="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition">
-                Cari
-            </button>
-            <?php if ($search || $statusFilter !== 'all'): ?>
-            <a href="perusahaan.php" class="px-6 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition">
-                Reset
-            </a>
-            <?php endif; ?>
-        </form>
-    </div>
-
-    <!-- Table -->
-    <div class="bg-white rounded-xl shadow-sm overflow-hidden">
-        <div class="overflow-x-auto">
-            <table class="w-full">
-                <thead class="bg-gray-50">
-                    <tr>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Nama Perusahaan</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Bidang Usaha</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Contact Person</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Email</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Status</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Tanggal</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Aksi</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-gray-200">
-                    <?php if (empty($perusahaan)): ?>
-                    <tr>
-                        <td colspan="7" class="px-6 py-8 text-center text-gray-500">
-                            <svg class="mx-auto h-12 w-12 text-gray-400 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"></path>
-                            </svg>
-                            Tidak ada data perusahaan
-                        </td>
-                    </tr>
-                    <?php else: ?>
-                    <?php foreach ($perusahaan as $p): ?>
-                    <tr class="hover:bg-gray-50">
-                        <td class="px-6 py-4">
-                            <div class="font-medium text-gray-900"><?= e($p['nama_perusahaan']) ?></div>
-                        </td>
-                        <td class="px-6 py-4 text-gray-600"><?= e($p['bidang_usaha'] ?? '-') ?></td>
-                        <td class="px-6 py-4 text-gray-600"><?= e($p['contact_person'] ?? '-') ?></td>
-                        <td class="px-6 py-4 text-gray-600"><?= e($p['email']) ?></td>
-                        <td class="px-6 py-4">
-                            <?= statusBadge($p['user_status']) ?>
-                        </td>
-                        <td class="px-6 py-4 text-gray-600"><?= format_date($p['created_at']) ?></td>
-                        <td class="px-6 py-4">
-                            <div class="flex items-center gap-2">
-                                <button type="button" onclick="viewPerusahaan(<?= $p['id'] ?>)" class="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition" title="Lihat">
-                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>
-                                    </svg>
-                                </button>
-                                <?php if ($p['user_status'] === 'pending'): ?>
-                                <form method="POST" class="inline">
-                                    <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>">
-                                    <input type="hidden" name="action" value="approve">
-                                    <input type="hidden" name="id" value="<?= $p['id'] ?>">
-                                    <button type="submit" class="p-2 text-green-600 hover:bg-green-50 rounded-lg transition" title="Setujui">
-                                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
-                                        </svg>
-                                    </button>
-                                </form>
-                                <form method="POST" class="inline">
-                                    <input type="hidden" name="csrf_token" value="<?= $csrfToken ?>">
-                                    <input type="hidden" name="action" value="reject">
-                                    <input type="hidden" name="id" value="<?= $p['id'] ?>">
-                                    <button type="submit" class="p-2 text-red-600 hover:bg-red-50 rounded-lg transition" title="Tolak">
-                                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
-                                        </svg>
-                                    </button>
-                                </form>
-                                <?php endif; ?>
-                            </div>
-                        </td>
-                    </tr>
-                    <?php endforeach; ?>
-                    <?php endif; ?>
-                </tbody>
-            </table>
-        </div>
-
-        <!-- Pagination -->
-        <?php if ($totalPages > 1): ?>
-        <div class="px-6 py-4 border-t border-gray-200">
-            <?= paginate($page, $totalPages, 'perusahaan.php?' . ($search ? 'search=' . urlencode($search) . '&' : '') . 'page=') ?>
-        </div>
-        <?php endif; ?>
-    </div>
-
-<!-- View Modal -->
-<div id="viewModal" class="fixed inset-0 bg-black bg-opacity-50 hidden z-50 flex items-center justify-center p-4">
-    <div class="bg-white rounded-xl shadow-xl max-w-lg w-full max-h-[90vh] overflow-y-auto">
-        <div class="p-6">
-            <div class="flex items-center justify-between mb-4">
-                <h3 class="text-lg font-bold text-gray-900">Detail Perusahaan</h3>
-                <button onclick="closeModal()" class="p-2 hover:bg-gray-100 rounded-lg transition">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
-                    </svg>
-                </button>
-            </div>
-            <div id="modalContent">
-                <!-- Content loaded via AJAX -->
+            <div class="alumni-admin-actions">
+                <a class="alumni-admin-button" href="<?= e(adminCompanyUrl($indexPath, $filters + ['export' => 'csv'])) ?>">Unduh CSV <span aria-hidden="true">↓</span></a>
+                <a class="alumni-admin-button is-primary" href="<?= e(adminCompanyUrl('/admin/perusahaan/tambah', $returnFilters)) ?>"><span aria-hidden="true">+</span> Tambah Perusahaan</a>
             </div>
         </div>
-    </div>
-</div>
 
-<script>
-function viewPerusahaan(id) {
-    document.getElementById('viewModal').classList.remove('hidden');
-    document.getElementById('modalContent').innerHTML = '<div class="text-center py-8"><div class="animate-spin h-8 w-8 border-4 border-blue-500 border-t-transparent rounded-full mx-auto"></div></div>';
+        <div class="alumni-admin-toolbar">
+            <nav class="alumni-admin-tabs" aria-label="Status akun perusahaan">
+                <?php foreach (['all' => 'Semua'] + ADMIN_COMPANY_STATES as $value => $label): ?>
+                    <?php $tabFilters = ($value === 'all' ? [] : ['status' => $value]) + array_diff_key($filters, ['status' => true]); ?>
+                    <a href="<?= e(adminCompanyUrl($indexPath, $tabFilters)) ?>"<?= $status === $value ? ' aria-current="page"' : '' ?>>
+                        <?= e($label) ?> <span><?= number_format($value === 'all' ? array_sum($totalByStatus) : $totalByStatus[$value], 0, ',', '.') ?></span>
+                    </a>
+                <?php endforeach; ?>
+            </nav>
 
-    fetch('get_perusahaan.php?id=' + id)
-        .then(r => r.json())
-        .then(data => {
-            document.getElementById('modalContent').innerHTML = `
-                <div class="space-y-4">
-                    <div>
-                        <label class="text-sm text-gray-500">Nama Perusahaan</label>
-                        <p class="font-medium">${data.nama_perusahaan || '-'}</p>
-                    </div>
-                    <div>
-                        <label class="text-sm text-gray-500">Bidang Usaha</label>
-                        <p>${data.bidang_usaha || '-'}</p>
-                    </div>
-                    <div>
-                        <label class="text-sm text-gray-500">Alamat</label>
-                        <p>${data.alamat || '-'}</p>
-                    </div>
-                    <div>
-                        <label class="text-sm text-gray-500">Website</label>
-                        <p>${data.website ? '<a href="'+data.website+'" target="_blank" class="text-blue-600 hover:underline">'+data.website+'</a>' : '-'}</p>
-                    </div>
-                    <div>
-                        <label class="text-sm text-gray-500">Contact Person</label>
-                        <p>${data.contact_person || '-'}</p>
-                    </div>
-                    <div>
-                        <label class="text-sm text-gray-500">No. Telepon</label>
-                        <p>${data.no_telp || '-'}</p>
-                    </div>
-                    <div>
-                        <label class="text-sm text-gray-500">Email</label>
-                        <p>${data.email || '-'}</p>
-                    </div>
-                    <div>
-                        <label class="text-sm text-gray-500">Deskripsi</label>
-                        <p class="text-gray-600">${data.deskripsi || '-'}</p>
-                    </div>
+            <form action="<?= e(base_url($indexPath)) ?>" method="get" class="alumni-admin-filter is-partner-filter" role="search" aria-label="Cari dan saring mitra perusahaan">
+                <?php if ($status !== 'all'): ?><input type="hidden" name="status" value="<?= e($status) ?>"><?php endif; ?>
+                <div>
+                    <label for="partner-search">Cari perusahaan</label>
+                    <input type="search" id="partner-search" name="q" maxlength="120" value="<?= e($search) ?>" placeholder="Nama perusahaan, bidang usaha, PIC, atau email">
                 </div>
-            `;
-        })
-        .catch(() => {
-            document.getElementById('modalContent').innerHTML = '<p class="text-red-500 text-center">Gagal memuat data</p>';
-        });
-}
+                <div>
+                    <label for="partner-sector-filter">Bidang usaha</label>
+                    <select id="partner-sector-filter" name="bidang">
+                        <option value="">Semua bidang usaha</option>
+                        <?php foreach ($sectors as $sector): ?>
+                            <option value="<?= e($sector['bidang_usaha']) ?>"<?= $bidang === $sector['bidang_usaha'] ? ' selected' : '' ?>><?= e($sector['bidang_usaha']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="alumni-admin-actions">
+                    <button type="submit" class="alumni-admin-button is-primary">Terapkan</button>
+                    <?php if ($filters): ?><a class="alumni-admin-link" href="<?= e(base_url($indexPath)) ?>">Reset</a><?php endif; ?>
+                </div>
+            </form>
+        </div>
 
-function closeModal() {
-    document.getElementById('viewModal').classList.add('hidden');
-}
+        <?php if (!$companies): ?>
+            <div class="alumni-admin-empty">
+                <h3><?= $status === 'pending' && $search === '' && $bidang === '' ? 'Tidak ada pendaftaran mitra yang menunggu' : 'Tidak ada mitra perusahaan yang ditemukan' ?></h3>
+                <?php if ($filters): ?><a class="alumni-admin-link" href="<?= e(base_url($indexPath)) ?>">Lihat Semua Mitra</a><?php endif; ?>
+            </div>
+        <?php else: ?>
+            <div class="alumni-admin-table-wrap" role="region" aria-labelledby="partner-list-title" tabindex="0">
+                <table class="alumni-admin-table is-partner-table" role="table">
+                    <thead role="rowgroup"><tr role="row">
+                        <th scope="col" role="columnheader">Perusahaan</th>
+                        <th scope="col" role="columnheader">Bidang Usaha</th>
+                        <th scope="col" role="columnheader">PIC &amp; Kontak</th>
+                        <th scope="col" role="columnheader">Lowongan</th>
+                        <th scope="col" role="columnheader">Status</th>
+                        <th scope="col" role="columnheader">Aksi</th>
+                    </tr></thead>
+                    <tbody role="rowgroup">
+                        <?php foreach ($companies as $company): ?>
+                            <?php
+                            $accountStatus = (string) $company['user_status'];
+                            $pending = $accountStatus === 'pending';
+                            $logoUrl = adminCompanyLogo($company['logo'] ?? null);
+                            $detailUrl = adminCompanyUrl('/admin/perusahaan/detail', ['id' => (int) $company['id']] + $returnFilters);
+                            $editUrl = adminCompanyUrl('/admin/perusahaan/edit', ['id' => (int) $company['id']] + $returnFilters);
+                            $displayEmail = trim((string) ($company['company_email'] ?: $company['login_email']));
+                            $subParts = array_filter([
+                                !empty($company['website']) ? preg_replace('~^https?://~i', '', (string) $company['website']) : '',
+                                !empty($company['created_at']) ? 'Terdaftar ' . format_date((string) $company['created_at'], 'j M Y') : '',
+                            ]);
+                            ?>
+                            <tr role="row">
+                                <th scope="row" role="rowheader" class="alumni-admin-identity">
+                                    <div>
+                                        <span class="alumni-admin-avatar" aria-hidden="true">
+                                            <?php if ($logoUrl): ?><img src="<?= e($logoUrl) ?>" alt="" width="36" height="36" loading="lazy">
+                                            <?php else: ?><?= e(getInitials((string) $company['nama_perusahaan'])) ?><?php endif; ?>
+                                        </span>
+                                        <div class="alumni-admin-id-text">
+                                            <a class="alumni-admin-name-link" href="<?= e($detailUrl) ?>"><?= e((string) $company['nama_perusahaan']) ?></a>
+                                            <?php if ($subParts): ?>
+                                                <span class="alumni-admin-submeta"><?= e(implode(' · ', $subParts)) ?></span>
+                                            <?php endif; ?>
+                                        </div>
+                                    </div>
+                                </th>
+                                <td role="cell" class="alumni-admin-program">
+                                    <span><?= e((string) ($company['bidang_usaha'] ?: '-')) ?></span>
+                                </td>
+                                <td role="cell" class="alumni-admin-career">
+                                    <span><?= e((string) ($company['contact_person'] ?: 'Belum diisi')) ?></span>
+                                    <span class="alumni-admin-submeta">
+                                        <?= e($displayEmail ?: '-') ?><?= !empty($company['no_telp']) ? ' · ' . e((string) $company['no_telp']) : '' ?>
+                                    </span>
+                                </td>
+                                <td role="cell" class="alumni-admin-jobs">
+                                    <span><?= number_format((int) $company['active_jobs'], 0, ',', '.') ?> lowongan aktif</span>
+                                    <span class="alumni-admin-submeta">Dari <?= number_format((int) $company['total_jobs'], 0, ',', '.') ?> total</span>
+                                </td>
+                                <td role="cell" class="alumni-admin-status">
+                                    <span class="alumni-admin-badge" data-status="<?= e($accountStatus) ?>"><?= e(ADMIN_COMPANY_STATES[$accountStatus] ?? 'Nonaktif') ?></span>
+                                </td>
+                                <td role="cell" class="alumni-admin-row-action">
+                                    <div class="alumni-admin-row-actions">
+                                        <a class="alumni-admin-link<?= $pending ? ' is-review' : '' ?>" href="<?= e($detailUrl) ?>">
+                                            <?= $pending ? 'Tinjau' : 'Lihat' ?><span class="sr-only"> <?= e((string) $company['nama_perusahaan']) ?></span>
+                                        </a>
+                                        <a class="alumni-admin-button alumni-row-edit-btn" href="<?= e($editUrl) ?>">
+                                            Edit<span class="sr-only"> <?= e((string) $company['nama_perusahaan']) ?></span>
+                                        </a>
+                                    </div>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+            <div class="alumni-admin-pages">
+                <p><?= e($pagination->info()) ?></p>
+                <?php if ($pagination->total_pages > 1): ?>
+                    <nav class="alumni-admin-actions" aria-label="Halaman daftar mitra perusahaan">
+                        <?php if ($pagination->current_page > 1): ?><a class="alumni-admin-link" rel="prev" href="<?= e($pagination->url($pagination->current_page - 1)) ?>">Sebelumnya</a><?php endif; ?>
+                        <?php if ($pagination->current_page < $pagination->total_pages): ?><a class="alumni-admin-link" rel="next" href="<?= e($pagination->url($pagination->current_page + 1)) ?>">Berikutnya</a><?php endif; ?>
+                    </nav>
+                <?php endif; ?>
+            </div>
+        <?php endif; ?>
+    </section>
+</div>
 
-document.getElementById('viewModal').addEventListener('click', function(e) {
-    if (e.target === this) closeModal();
-});
-</script>
-
-<?php require_once __DIR__ . '/../../templates/footer_sidebar.php'; ?>
-<?php require_once __DIR__ . '/../../templates/footer.php'; ?>
+<?php require __DIR__ . '/../../templates/footer_sidebar.php'; ?>
+</main>
+</body>
+</html>

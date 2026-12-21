@@ -120,10 +120,10 @@ $activeMainPath = match ($mainNavPath) {
         <link rel="stylesheet" href="<?= e(base_url('/assets/css/admin-notifications.css?v=1')) ?>">
         <script defer src="<?= e(base_url('/assets/js/admin-notifications.js?v=1')) ?>"></script>
     <?php endif; ?>
-    <?php if (in_array($mainNavPath, ['/admin/alumni', '/admin/alumni/detail', '/admin/alumni/tambah', '/admin/alumni/edit'], true)): ?>
-        <link rel="stylesheet" href="<?= e(base_url('/assets/css/admin-alumni.css?v=4')) ?>">
+    <?php if (in_array($mainNavPath, ['/admin/alumni', '/admin/alumni/detail', '/admin/alumni/tambah', '/admin/alumni/edit', '/admin/perusahaan', '/admin/perusahaan/detail', '/admin/perusahaan/tambah', '/admin/perusahaan/edit'], true)): ?>
+        <link rel="stylesheet" href="<?= e(base_url('/assets/css/admin-alumni.css?v=5')) ?>">
     <?php endif; ?>
-    <?php if (in_array($mainNavPath, ['/admin/alumni/tambah', '/admin/alumni/edit'], true)): ?>
+    <?php if (in_array($mainNavPath, ['/admin/alumni/tambah', '/admin/alumni/edit', '/admin/perusahaan/tambah', '/admin/perusahaan/edit'], true)): ?>
         <script defer src="<?= e(base_url('/assets/js/admin-alumni-add.js?v=3')) ?>"></script>
     <?php endif; ?>
     <?php if ($mainNavPath === '/admin/dashboard'): ?>
