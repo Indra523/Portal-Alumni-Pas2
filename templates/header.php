@@ -129,6 +129,9 @@ $activeMainPath = match ($mainNavPath) {
     <?php if ($mainNavPath === '/admin/dashboard'): ?>
         <link rel="stylesheet" href="<?= e(base_url('/assets/css/admin-overview.css?v=2')) ?>">
     <?php endif; ?>
+    <?php if ($mainNavPath === '/admin/laporan'): ?>
+        <link rel="stylesheet" href="<?= e(base_url('/assets/css/admin-reports.css?v=2')) ?>">
+    <?php endif; ?>
     <?php if ($mainNavPath === '/layanan-alumni'): ?>
         <link rel="stylesheet" href="<?= e(base_url('/assets/css/alumni-services.css?v=1')) ?>">
     <?php endif; ?>
