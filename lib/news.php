@@ -21,7 +21,7 @@ function newsArticleUrl(string $slug): string {
 }
 
 function newsCoverUrl(?string $name): ?string {
-    if (preg_match('/\Ademo:(carou[123]\.webp)\z/', $name ?? '', $demo)) {
+    if (preg_match('/\Ademo:(carou[1-4]\.webp)\z/', $name ?? '', $demo)) {
         return base_url('/assets/img/carousel/' . $demo[1]);
     }
 
