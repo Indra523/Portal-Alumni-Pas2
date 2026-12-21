@@ -72,6 +72,7 @@ $routes = [
     '/perusahaan/lowongan/tambah' => ['file' => __DIR__ . '/pages/perusahaan/lowongan_tambah.php', 'title' => 'Posting Lowongan', 'role' => 'perusahaan'],
     '/perusahaan/lowongan/edit' => ['file' => __DIR__ . '/pages/perusahaan/lowongan_edit.php', 'title' => 'Edit Lowongan', 'role' => 'perusahaan'],
     '/perusahaan/lamaran' => ['file' => __DIR__ . '/pages/perusahaan/lamaran.php', 'title' => 'Pelamar', 'role' => 'perusahaan'],
+    '/perusahaan/lamaran/detail' => ['file' => __DIR__ . '/pages/perusahaan/lamaran_detail.php', 'title' => 'Tindak Lanjut Lamaran', 'role' => 'perusahaan'],
 
     // Admin routes
     '/admin/dashboard' => ['file' => __DIR__ . '/pages/admin/dashboard.php', 'title' => 'Dashboard Admin', 'role' => 'admin'],
@@ -85,6 +86,7 @@ $routes = [
     '/admin/perusahaan/detail' => ['file' => __DIR__ . '/pages/admin/perusahaan_detail.php', 'title' => 'Detail Perusahaan', 'role' => 'admin'],
     '/admin/tracer-study' => ['file' => __DIR__ . '/pages/admin/tracer_study.php', 'title' => 'Tracer Study', 'role' => 'admin'],
     '/admin/lamaran' => ['file' => __DIR__ . '/pages/perusahaan/lamaran.php', 'title' => 'Lamaran Masuk', 'role' => 'admin'],
+    '/admin/lamaran/detail' => ['file' => __DIR__ . '/pages/perusahaan/lamaran_detail.php', 'title' => 'Tindak Lanjut Lamaran', 'role' => 'admin'],
     '/admin/lowongan' => ['file' => __DIR__ . '/pages/admin/lowongan.php', 'title' => 'Kelola Lowongan', 'role' => 'admin'],
     '/admin/lowongan/tambah' => ['file' => __DIR__ . '/pages/admin/lowongan_tambah.php', 'title' => 'Tambah Lowongan', 'role' => 'admin'],
     '/admin/lowongan/edit' => ['file' => __DIR__ . '/pages/admin/lowongan_edit.php', 'title' => 'Edit Lowongan', 'role' => 'admin'],

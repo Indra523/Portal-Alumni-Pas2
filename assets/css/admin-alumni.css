@@ -181,11 +181,11 @@
 .alumni-admin-table.is-job-table thead th:nth-child(5) { width: 13%; }
 .alumni-admin-table.is-job-table thead th:nth-child(6) { width: 18%; }
 
-.alumni-admin-table.is-ats-table thead th:nth-child(1) { width: 21%; }
-.alumni-admin-table.is-ats-table thead th:nth-child(2) { width: 20%; }
+.alumni-admin-table.is-ats-table thead th:nth-child(1) { width: 25%; }
+.alumni-admin-table.is-ats-table thead th:nth-child(2) { width: 24%; }
 .alumni-admin-table.is-ats-table thead th:nth-child(3) { width: 17%; }
-.alumni-admin-table.is-ats-table thead th:nth-child(4) { width: 16%; }
-.alumni-admin-table.is-ats-table thead th:nth-child(5) { width: 26%; }
+.alumni-admin-table.is-ats-table thead th:nth-child(4) { width: 18%; }
+.alumni-admin-table.is-ats-table thead th:nth-child(5) { width: 16%; }
 .alumni-admin-table tbody tr:nth-child(even) { background: #fbfcff; }
 .alumni-admin-table tbody tr:hover { background: #f4f8ff; }
 .alumni-admin-table tbody tr { border-top: 1px solid var(--alumni-line); }
@@ -881,4 +881,94 @@
 .alumni-switch-state[data-state="closed"] {
     background: #f1f5f9;
     color: #475569;
+}
+
+.ats-detail-grid {
+    display: grid;
+    gap: 1.125rem;
+    align-items: start;
+}
+
+.ats-detail-main {
+    display: grid;
+    gap: 1.125rem;
+    min-inline-size: 0;
+}
+
+.ats-detail-side {
+    min-inline-size: 0;
+}
+
+@container alumni-admin (min-width: 56rem) {
+    .ats-detail-grid {
+        grid-template-columns: minmax(0, 1.55fr) minmax(19rem, 1fr);
+    }
+}
+
+.ats-cover-letter-box {
+    padding: 1rem 1.125rem;
+    border: 1px solid var(--alumni-line);
+    border-radius: .85rem;
+    background: #f8faff;
+}
+
+.ats-cover-letter-label {
+    display: block;
+    font-size: .8125rem;
+    color: var(--alumni-muted);
+    margin-bottom: .4rem;
+}
+
+.ats-cover-letter-text {
+    margin: 0;
+    line-height: 1.65;
+    color: var(--alumni-ink);
+}
+
+.ats-action-panel-form {
+    display: grid;
+    gap: 1rem;
+}
+
+.ats-stage-radios {
+    display: grid;
+    gap: .5rem;
+}
+
+.ats-stage-option {
+    display: flex !important;
+    align-items: start;
+    gap: .65rem;
+    padding: .7rem .85rem;
+    border: 1px solid #d5e1f2;
+    border-radius: .75rem;
+    background: #fff;
+    cursor: pointer;
+    transition: border-color .15s ease, background-color .15s ease;
+}
+
+.ats-stage-option:has(input:checked) {
+    border-color: #174fd3;
+    background: #eff5ff;
+}
+
+.ats-stage-option input[type="radio"] {
+    inline-size: 1.05rem;
+    block-size: 1.05rem;
+    margin-top: .2rem;
+    accent-color: #174fd3;
+    flex: none;
+}
+
+.ats-stage-option strong {
+    display: block;
+    font-size: .875rem;
+    color: var(--alumni-ink);
+}
+
+.ats-stage-option small {
+    display: block;
+    font-size: .76rem;
+    font-weight: 500;
+    color: var(--alumni-muted);
 }
