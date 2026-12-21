@@ -17,23 +17,71 @@
     box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
 }
 
-.tracer-period-bar {
+.tracer-period-header {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
+    align-items: flex-start;
     justify-content: space-between;
     gap: 1rem;
     min-width: 0;
 }
 
-.tracer-period-meta {
+.tracer-period-info {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    min-width: 0;
+    flex: 1 1 360px;
+}
+
+.tracer-period-eyebrow {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #64748b;
+}
+
+.tracer-period-title {
+    font-size: 1.08rem;
+    font-weight: 800;
+    color: #0f172a;
+    line-height: 1.3;
+    margin: 0;
+}
+
+.tracer-period-badges {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+.tracer-period-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.tracer-period-switcher {
+    margin-top: 1rem;
+    padding: 0.75rem 0.9rem;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 0.65rem;
     min-width: 0;
-    max-width: 100%;
-    flex: 1 1 320px;
+}
+
+.tracer-period-switcher label {
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: #475569;
+    white-space: nowrap;
 }
 
 .tracer-kpi-grid {
@@ -92,6 +140,19 @@
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 1rem;
+}
+
+.tracer-breakdown-grid .tracer-table th {
+    white-space: normal;
+    padding: 0.65rem 0.65rem;
+}
+
+.tracer-breakdown-grid .tracer-table td {
+    padding: 0.72rem 0.65rem;
+}
+
+.tracer-tab-panel {
+    min-height: 290px;
 }
 
 .tracer-tabs {

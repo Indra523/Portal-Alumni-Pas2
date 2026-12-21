@@ -288,11 +288,22 @@ $filteredDudi = array_values(array_filter($dudiRows, static function (array $d) 
 }));
 
 $perPage = 15;
-$activeTotal = match ($activeTab) {
-    'belum' => count($filteredBelum),
-    'dudi' => count($filteredDudi),
-    default => count($filteredResponden),
+$reqPage = max(1, (int) ($_GET['page'] ?? 1));
+$makeSubPag = static function (array $items, string $tabName) use ($activeTab, $perPage, $reqPage): array {
+    $total = count($items);
+    $totalPages = max(1, (int) ceil($total / $perPage));
+    $curPage = ($activeTab === $tabName) ? min($reqPage, $totalPages) : 1;
+    $offset = ($curPage - 1) * $perPage;
+    return [
+        'total' => $total,
+        'total_pages' => $totalPages,
+        'current_page' => $curPage,
+        'items' => array_slice($items, $offset, $perPage),
+    ];
 };
+$pagResponden = $makeSubPag($filteredResponden, 'responden');
+$pagBelum = $makeSubPag($filteredBelum, 'belum');
+$pagDudi = $makeSubPag($filteredDudi, 'dudi');
 
 $buildUrl = static function (array $overrides = []) use ($selectedFormId, $activeTab, $searchQ, $filterJurusan, $filterTahun, $filterAktivitas, $filterDudiStatus): string {
     $params = array_merge([
@@ -308,11 +319,6 @@ $buildUrl = static function (array $overrides = []) use ($selectedFormId, $activ
     return base_url('/admin/tracer-study' . ($clean ? '?' . http_build_query($clean) : ''));
 };
 
-$pagination = paginate($activeTotal, $perPage, $buildUrl(['page' => null]));
-$pagedResponden = array_slice($filteredResponden, $pagination->offset, $pagination->per_page);
-$pagedBelum = array_slice($filteredBelum, $pagination->offset, $pagination->per_page);
-$pagedDudi = array_slice($filteredDudi, $pagination->offset, $pagination->per_page);
-
 $pageTitle = 'Analitik Tracer Study';
 $pageSubtitle = 'Indikator Vokasi Kemendikdasmen, Perpres 68/2022, Rapor Pendidikan & Evaluasi DUDI';
 ?>
@@ -323,33 +329,36 @@ $pageSubtitle = 'Indikator Vokasi Kemendikdasmen, Perpres 68/2022, Rapor Pendidi
 
     <!-- Kontrol Periode & Ekspor -->
     <section class="tracer-card">
-        <div class="tracer-period-bar">
-            <div class="tracer-period-meta">
-                <form method="GET" action="<?= e(base_url('/admin/tracer-study')) ?>" style="display:flex;flex-wrap:wrap;align-items:center;gap:.55rem;max-width:100%;min-width:0;width:100%;">
-                    <label for="select-period" style="font-size:.78rem;font-weight:700;color:#475569;">Periode Survei:</label>
-                    <select id="select-period" name="form_id" onchange="this.form.submit()" class="tracer-select" style="flex:1 1 260px;min-width:0;max-width:100%;">
-                        <?php foreach ($forms as $f): ?>
-                            <option value="<?= (int) $f['id'] ?>" <?= (int) $f['id'] === $selectedFormId ? 'selected' : '' ?>>
-                                <?= e((string) $f['tahun_ajaran']) ?> · Survei <?= (int) ($f['tahun_survei'] ?? date('Y')) ?> — <?= e((string) $f['judul']) ?> (<?= ($f['status'] ?? '') === 'active' ? 'Aktif' : 'Ditutup' ?>)
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
-                </form>
-
+        <div class="tracer-period-header">
+            <div class="tracer-period-info">
+                <span class="tracer-period-eyebrow">Periode Survei Terpilih</span>
                 <?php if ($selectedForm): ?>
-                    <span class="tracer-pill <?= ($selectedForm['status'] ?? '') === 'active' ? 'is-emerald' : 'is-slate' ?>">
-                        <?= ($selectedForm['status'] ?? '') === 'active' ? 'Periode Aktif' : 'Periode Ditutup' ?>
-                    </span>
-                    <span class="tracer-pill is-blue">
-                        Target: <?= !empty($selectedForm['target_tahun_lulus']) ? 'Angkatan ' . e((string) $selectedForm['target_tahun_lulus']) : 'Semua Angkatan' ?>
-                    </span>
-                    <span class="tracer-pill is-violet">
-                        UMP Acuan: <?= e(format_rupiah($umpAcuan)) ?>
-                    </span>
+                    <h2 class="tracer-period-title"><?= e((string) $selectedForm['judul']) ?></h2>
+                    <div class="tracer-period-badges">
+                        <span class="tracer-pill <?= ($selectedForm['status'] ?? '') === 'active' ? 'is-emerald' : 'is-slate' ?>">
+                            <?= ($selectedForm['status'] ?? '') === 'active' ? 'Periode Aktif' : 'Periode Ditutup' ?>
+                        </span>
+                        <span class="tracer-pill is-slate">TA <?= e((string) $selectedForm['tahun_ajaran']) ?> · Survei <?= (int) ($selectedForm['tahun_survei'] ?? date('Y')) ?></span>
+                        <span class="tracer-pill is-blue">
+                            Target: <?= !empty($selectedForm['target_tahun_lulus']) ? 'Angkatan ' . e((string) $selectedForm['target_tahun_lulus']) : 'Semua Angkatan' ?>
+                        </span>
+                        <span class="tracer-pill is-violet">
+                            UMP Acuan: <?= e(format_rupiah($umpAcuan)) ?>
+                        </span>
+                        <?php if (!empty($selectedForm['tanggal_mulai']) || !empty($selectedForm['tanggal_selesai'])): ?>
+                            <span class="tracer-pill is-slate">
+                                <?= !empty($selectedForm['tanggal_mulai']) ? e(format_date((string) $selectedForm['tanggal_mulai'], 'd M Y')) : '—' ?>
+                                s.d.
+                                <?= !empty($selectedForm['tanggal_selesai']) ? e(format_date((string) $selectedForm['tanggal_selesai'], 'd M Y')) : '—' ?>
+                            </span>
+                        <?php endif; ?>
+                    </div>
+                <?php else: ?>
+                    <h2 class="tracer-period-title">Belum ada periode survei dibuat</h2>
                 <?php endif; ?>
             </div>
 
-            <div style="display:flex;flex-wrap:wrap;gap:.5rem;">
+            <div class="tracer-period-actions">
                 <?php if ($selectedForm): ?>
                     <form method="POST" action="" style="display:inline;">
                         <?= csrfField() ?>
@@ -363,7 +372,7 @@ $pageSubtitle = 'Indikator Vokasi Kemendikdasmen, Perpres 68/2022, Rapor Pendidi
                     <button type="button" @click="showEditForm = !showEditForm; showCreateForm = false" class="tracer-btn">
                         Edit Konfigurasi
                     </button>
-                    <a href="<?= e($buildUrl(['export' => 'csv', 'page' => null])) ?>" class="tracer-btn is-primary">
+                    <a href="<?= e($buildUrl(['export' => 'csv', 'page' => null])) ?>" class="tracer-btn">
                         Ekspor CSV/Excel
                     </a>
                 <?php endif; ?>
@@ -372,6 +381,19 @@ $pageSubtitle = 'Indikator Vokasi Kemendikdasmen, Perpres 68/2022, Rapor Pendidi
                 </button>
             </div>
         </div>
+
+        <?php if (!empty($forms)): ?>
+            <form method="GET" action="<?= e(base_url('/admin/tracer-study')) ?>" class="tracer-period-switcher">
+                <label for="select-period">Ganti Periode Survei:</label>
+                <select id="select-period" name="form_id" onchange="this.form.submit()" class="tracer-select" style="flex:1 1 280px;min-width:0;max-width:100%;">
+                    <?php foreach ($forms as $f): ?>
+                        <option value="<?= (int) $f['id'] ?>" <?= (int) $f['id'] === $selectedFormId ? 'selected' : '' ?>>
+                            <?= e((string) $f['tahun_ajaran']) ?> (Survei <?= (int) ($f['tahun_survei'] ?? date('Y')) ?>) — <?= e(truncate((string) $f['judul'], 58)) ?> · <?= ($f['status'] ?? '') === 'active' ? 'Aktif' : 'Ditutup' ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+            </form>
+        <?php endif; ?>
 
         <!-- Form Buat Periode Baru -->
         <div x-show="showCreateForm" x-cloak style="margin-top:1.1rem;padding-top:1.1rem;border-top:1px solid #e2e8f0;">
@@ -624,23 +646,41 @@ $pageSubtitle = 'Indikator Vokasi Kemendikdasmen, Perpres 68/2022, Rapor Pendidi
         </div>
     </section>
 
-    <!-- Tab Daftar Responden / Belum Mengisi / Evaluasi DUDI -->
-    <section class="tracer-card" style="display:flex;flex-direction:column;gap:1rem;">
-        <div class="tracer-tabs">
-            <a href="<?= e($buildUrl(['tab' => 'responden', 'page' => null])) ?>" class="tracer-tab-link <?= $activeTab === 'responden' ? 'is-active' : '' ?>">
+    <!-- Tab Daftar Responden / Belum Mengisi / Evaluasi DUDI (Instant Switch tanpa refresh) -->
+    <section id="tracer-tabs-section" class="tracer-card" style="display:flex;flex-direction:column;gap:1rem;"
+             x-data="{
+                 activeTab: '<?= e($activeTab) ?>',
+                 switchTab(t) {
+                     this.activeTab = t;
+                     try {
+                         const url = new URL(window.location.href);
+                         url.searchParams.set('tab', t);
+                         url.searchParams.delete('page');
+                         window.history.replaceState({}, '', url.toString());
+                     } catch (e) {}
+                 }
+             }">
+        <div class="tracer-tabs" role="tablist" aria-label="Kategori Data Tracer Study">
+            <button type="button" role="tab" :aria-selected="activeTab === 'responden'"
+                    @click="switchTab('responden')"
+                    :class="activeTab === 'responden' ? 'tracer-tab-link is-active' : 'tracer-tab-link'">
                 Sudah Mengisi <span class="tracer-tab-count"><?= count($normalizedRows) ?></span>
-            </a>
-            <a href="<?= e($buildUrl(['tab' => 'belum', 'page' => null])) ?>" class="tracer-tab-link <?= $activeTab === 'belum' ? 'is-active' : '' ?>">
+            </button>
+            <button type="button" role="tab" :aria-selected="activeTab === 'belum'"
+                    @click="switchTab('belum')"
+                    :class="activeTab === 'belum' ? 'tracer-tab-link is-active' : 'tracer-tab-link'">
                 Belum Mengisi <span class="tracer-tab-count"><?= count($notRespondedList) ?></span>
-            </a>
-            <a href="<?= e($buildUrl(['tab' => 'dudi', 'page' => null])) ?>" class="tracer-tab-link <?= $activeTab === 'dudi' ? 'is-active' : '' ?>">
+            </button>
+            <button type="button" role="tab" :aria-selected="activeTab === 'dudi'"
+                    @click="switchTab('dudi')"
+                    :class="activeTab === 'dudi' ? 'tracer-tab-link is-active' : 'tracer-tab-link'">
                 Evaluasi DUDI <span class="tracer-tab-count"><?= count($dudiRows) ?></span>
-            </a>
+            </button>
         </div>
 
         <form method="GET" action="<?= e(base_url('/admin/tracer-study')) ?>" class="tracer-filter-bar">
             <input type="hidden" name="form_id" value="<?= $selectedFormId ?>">
-            <input type="hidden" name="tab" value="<?= e($activeTab) ?>">
+            <input type="hidden" name="tab" :value="activeTab">
             <input type="text" name="q" value="<?= e($searchQ) ?>" placeholder="Cari nama, NISN, perusahaan, atau kampus..." class="tracer-input">
             <select name="jurusan" class="tracer-select">
                 <option value="">Semua Jurusan</option>
@@ -648,36 +688,30 @@ $pageSubtitle = 'Indikator Vokasi Kemendikdasmen, Perpres 68/2022, Rapor Pendidi
                     <option value="<?= e($jur) ?>" <?= $filterJurusan === $jur ? 'selected' : '' ?>><?= e($jur) ?></option>
                 <?php endforeach; ?>
             </select>
-            <?php if ($activeTab === 'dudi'): ?>
-                <select name="dudi_status" class="tracer-select">
-                    <option value="">Semua Status DUDI</option>
-                    <option value="submitted" <?= $filterDudiStatus === 'submitted' ? 'selected' : '' ?>>Sudah Dinilai</option>
-                    <option value="pending" <?= $filterDudiStatus === 'pending' ? 'selected' : '' ?>>Menunggu Penilaian</option>
-                </select>
-                <div></div>
-            <?php else: ?>
-                <select name="tahun" class="tracer-select">
-                    <option value="">Semua Angkatan</option>
-                    <?php foreach ($yearOptions as $yr): ?>
-                        <option value="<?= e((string) $yr) ?>" <?= $filterTahun === (string) $yr ? 'selected' : '' ?>>Lulus <?= e((string) $yr) ?></option>
-                    <?php endforeach; ?>
-                </select>
-                <?php if ($activeTab === 'responden'): ?>
-                    <select name="aktivitas" class="tracer-select">
-                        <option value="">Semua Aktivitas</option>
-                        <?php foreach (TRACER_ACTIVITY_COMBINATIONS as $k => $lbl): ?>
-                            <option value="<?= e($k) ?>" <?= $filterAktivitas === $k ? 'selected' : '' ?>><?= e($lbl) ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                <?php else: ?>
-                    <div></div>
-                <?php endif; ?>
-            <?php endif; ?>
+            <select name="tahun" class="tracer-select" x-show="activeTab !== 'dudi'" :disabled="activeTab === 'dudi'">
+                <option value="">Semua Angkatan</option>
+                <?php foreach ($yearOptions as $yr): ?>
+                    <option value="<?= e((string) $yr) ?>" <?= $filterTahun === (string) $yr ? 'selected' : '' ?>>Lulus <?= e((string) $yr) ?></option>
+                <?php endforeach; ?>
+            </select>
+            <select name="aktivitas" class="tracer-select" x-show="activeTab === 'responden'" :disabled="activeTab !== 'responden'">
+                <option value="">Semua Aktivitas</option>
+                <?php foreach (TRACER_ACTIVITY_COMBINATIONS as $k => $lbl): ?>
+                    <option value="<?= e($k) ?>" <?= $filterAktivitas === $k ? 'selected' : '' ?>><?= e($lbl) ?></option>
+                <?php endforeach; ?>
+            </select>
+            <select name="dudi_status" class="tracer-select" x-show="activeTab === 'dudi'" x-cloak :disabled="activeTab !== 'dudi'">
+                <option value="">Semua Status DUDI</option>
+                <option value="submitted" <?= $filterDudiStatus === 'submitted' ? 'selected' : '' ?>>Sudah Dinilai</option>
+                <option value="pending" <?= $filterDudiStatus === 'pending' ? 'selected' : '' ?>>Menunggu Penilaian</option>
+            </select>
+            <div x-show="activeTab === 'belum'" x-cloak></div>
             <button type="submit" class="tracer-btn is-primary">Terapkan Filter</button>
         </form>
 
-        <div class="tracer-table-wrap">
-            <?php if ($activeTab === 'responden'): ?>
+        <!-- Panel 1: Sudah Mengisi -->
+        <div class="tracer-tab-panel" x-show="activeTab === 'responden'">
+            <div class="tracer-table-wrap">
                 <table class="tracer-table">
                     <thead>
                         <tr>
@@ -690,10 +724,10 @@ $pageSubtitle = 'Indikator Vokasi Kemendikdasmen, Perpres 68/2022, Rapor Pendidi
                         </tr>
                     </thead>
                     <tbody>
-                        <?php if (empty($pagedResponden)): ?>
+                        <?php if (empty($pagResponden['items'])): ?>
                             <tr><td colspan="6" style="text-align:center;padding:2rem;color:#64748b;">Tidak ada respons yang sesuai filter.</td></tr>
                         <?php else: ?>
-                            <?php foreach ($pagedResponden as $item): ?>
+                            <?php foreach ($pagResponden['items'] as $item): ?>
                                 <?php
                                 $ans = $item['answers'];
                                 $org = $ans['nama_perusahaan'] ?? ($ans['nama_usaha'] ?? ($ans['nama_pt'] ?? '—'));
@@ -740,7 +774,25 @@ $pageSubtitle = 'Indikator Vokasi Kemendikdasmen, Perpres 68/2022, Rapor Pendidi
                         <?php endif; ?>
                     </tbody>
                 </table>
-            <?php elseif ($activeTab === 'belum'): ?>
+            </div>
+            <?php if ($pagResponden['total_pages'] > 1): ?>
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.5rem;padding-top:.75rem;margin-top:.5rem;border-top:1px solid #f1f5f9;">
+                    <span style="font-size:.78rem;color:#64748b;">Halaman <?= $pagResponden['current_page'] ?> dari <?= $pagResponden['total_pages'] ?> (<?= $pagResponden['total'] ?> data)</span>
+                    <div style="display:flex;gap:.4rem;">
+                        <?php if ($pagResponden['current_page'] > 1): ?>
+                            <a href="<?= e($buildUrl(['tab' => 'responden', 'page' => $pagResponden['current_page'] - 1])) ?>" class="tracer-btn">&larr; Sebelumnya</a>
+                        <?php endif; ?>
+                        <?php if ($pagResponden['current_page'] < $pagResponden['total_pages']): ?>
+                            <a href="<?= e($buildUrl(['tab' => 'responden', 'page' => $pagResponden['current_page'] + 1])) ?>" class="tracer-btn">Berikutnya &rarr;</a>
+                        <?php endif; ?>
+                    </div>
+                </div>
+            <?php endif; ?>
+        </div>
+
+        <!-- Panel 2: Belum Mengisi -->
+        <div class="tracer-tab-panel" x-show="activeTab === 'belum'" x-cloak>
+            <div class="tracer-table-wrap">
                 <table class="tracer-table">
                     <thead>
                         <tr>
@@ -752,10 +804,10 @@ $pageSubtitle = 'Indikator Vokasi Kemendikdasmen, Perpres 68/2022, Rapor Pendidi
                         </tr>
                     </thead>
                     <tbody>
-                        <?php if (empty($pagedBelum)): ?>
+                        <?php if (empty($pagBelum['items'])): ?>
                             <tr><td colspan="5" style="text-align:center;padding:2rem;color:#64748b;">Seluruh alumni sasaran yang difilter sudah mengisi periode ini.</td></tr>
                         <?php else: ?>
-                            <?php foreach ($pagedBelum as $a): ?>
+                            <?php foreach ($pagBelum['items'] as $a): ?>
                                 <tr>
                                     <td style="font-weight:700;"><?= e((string) $a['nama_lengkap']) ?></td>
                                     <td><?= e((string) ($a['nisn'] ?: '—')) ?></td>
@@ -772,7 +824,25 @@ $pageSubtitle = 'Indikator Vokasi Kemendikdasmen, Perpres 68/2022, Rapor Pendidi
                         <?php endif; ?>
                     </tbody>
                 </table>
-            <?php else: ?>
+            </div>
+            <?php if ($pagBelum['total_pages'] > 1): ?>
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.5rem;padding-top:.75rem;margin-top:.5rem;border-top:1px solid #f1f5f9;">
+                    <span style="font-size:.78rem;color:#64748b;">Halaman <?= $pagBelum['current_page'] ?> dari <?= $pagBelum['total_pages'] ?> (<?= $pagBelum['total'] ?> data)</span>
+                    <div style="display:flex;gap:.4rem;">
+                        <?php if ($pagBelum['current_page'] > 1): ?>
+                            <a href="<?= e($buildUrl(['tab' => 'belum', 'page' => $pagBelum['current_page'] - 1])) ?>" class="tracer-btn">&larr; Sebelumnya</a>
+                        <?php endif; ?>
+                        <?php if ($pagBelum['current_page'] < $pagBelum['total_pages']): ?>
+                            <a href="<?= e($buildUrl(['tab' => 'belum', 'page' => $pagBelum['current_page'] + 1])) ?>" class="tracer-btn">Berikutnya &rarr;</a>
+                        <?php endif; ?>
+                    </div>
+                </div>
+            <?php endif; ?>
+        </div>
+
+        <!-- Panel 3: Evaluasi DUDI -->
+        <div class="tracer-tab-panel" x-show="activeTab === 'dudi'" x-cloak>
+            <div class="tracer-table-wrap">
                 <table class="tracer-table">
                     <thead>
                         <tr>
@@ -784,10 +854,10 @@ $pageSubtitle = 'Indikator Vokasi Kemendikdasmen, Perpres 68/2022, Rapor Pendidi
                         </tr>
                     </thead>
                     <tbody>
-                        <?php if (empty($pagedDudi)): ?>
+                        <?php if (empty($pagDudi['items'])): ?>
                             <tr><td colspan="5" style="text-align:center;padding:2rem;color:#64748b;">Belum ada tautan atau evaluasi DUDI untuk periode ini.</td></tr>
                         <?php else: ?>
-                            <?php foreach ($pagedDudi as $d): ?>
+                            <?php foreach ($pagDudi['items'] as $d): ?>
                                 <?php $dudiUrl = base_url('/tracer-dudi?token=' . $d['token']); ?>
                                 <tr>
                                     <td>
@@ -820,24 +890,21 @@ $pageSubtitle = 'Indikator Vokasi Kemendikdasmen, Perpres 68/2022, Rapor Pendidi
                         <?php endif; ?>
                     </tbody>
                 </table>
+            </div>
+            <?php if ($pagDudi['total_pages'] > 1): ?>
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.5rem;padding-top:.75rem;margin-top:.5rem;border-top:1px solid #f1f5f9;">
+                    <span style="font-size:.78rem;color:#64748b;">Halaman <?= $pagDudi['current_page'] ?> dari <?= $pagDudi['total_pages'] ?> (<?= $pagDudi['total'] ?> data)</span>
+                    <div style="display:flex;gap:.4rem;">
+                        <?php if ($pagDudi['current_page'] > 1): ?>
+                            <a href="<?= e($buildUrl(['tab' => 'dudi', 'page' => $pagDudi['current_page'] - 1])) ?>" class="tracer-btn">&larr; Sebelumnya</a>
+                        <?php endif; ?>
+                        <?php if ($pagDudi['current_page'] < $pagDudi['total_pages']): ?>
+                            <a href="<?= e($buildUrl(['tab' => 'dudi', 'page' => $pagDudi['current_page'] + 1])) ?>" class="tracer-btn">Berikutnya &rarr;</a>
+                        <?php endif; ?>
+                    </div>
+                </div>
             <?php endif; ?>
         </div>
-
-        <?php if ($pagination->total_pages > 1): ?>
-            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.5rem;padding-top:.5rem;border-top:1px solid #f1f5f9;">
-                <span style="font-size:.78rem;color:#64748b;">
-                    Halaman <?= $pagination->current_page ?> dari <?= $pagination->total_pages ?> (<?= $activeTotal ?> data)
-                </span>
-                <div style="display:flex;gap:.4rem;">
-                    <?php if ($pagination->current_page > 1): ?>
-                        <a href="<?= e($buildUrl(['page' => $pagination->current_page - 1])) ?>" class="tracer-btn">&larr; Sebelumnya</a>
-                    <?php endif; ?>
-                    <?php if ($pagination->current_page < $pagination->total_pages): ?>
-                        <a href="<?= e($buildUrl(['page' => $pagination->current_page + 1])) ?>" class="tracer-btn">Berikutnya &rarr;</a>
-                    <?php endif; ?>
-                </div>
-            </div>
-        <?php endif; ?>
     </section>
 </div>
 
