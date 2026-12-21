@@ -10,6 +10,7 @@ $status = $filters['status'] ?? 'all';
 $search = $filters['q'] ?? '';
 $jurusan = $filters['jurusan'] ?? '';
 $tahun = $filters['tahun'] ?? '';
+$karier = $filters['karier'] ?? '';
 $from = " FROM alumni a JOIN users u ON u.id = a.user_id ";
 $where = "WHERE u.role = 'alumni'";
 $params = [];
@@ -21,10 +22,14 @@ if ($tahun !== '') {
     $where .= ' AND a.tahun_lulus = ?';
     $params[] = $tahun;
 }
+if ($karier !== '') {
+    $where .= ' AND a.status_utama = ?';
+    $params[] = $karier;
+}
 if ($search !== '') {
     $binding = '%' . strtr($search, ['=' => '==', '%' => '=%', '_' => '=_']) . '%';
-    $where .= " AND (a.nama_lengkap LIKE ? ESCAPE '=' OR a.nisn LIKE ? ESCAPE '=' OR u.email LIKE ? ESCAPE '=' OR a.nama_perusahaan LIKE ? ESCAPE '=')";
-    array_push($params, $binding, $binding, $binding, $binding);
+    $where .= " AND (a.nama_lengkap LIKE ? ESCAPE '=' OR a.nisn LIKE ? ESCAPE '=' OR u.email LIKE ? ESCAPE '=' OR a.nama_perusahaan LIKE ? ESCAPE '=' OR a.nama_pt LIKE ? ESCAPE '=' OR a.nama_usaha LIKE ? ESCAPE '=')";
+    array_push($params, $binding, $binding, $binding, $binding, $binding, $binding);
 }
 
 $filteredFrom = $from . $where;
@@ -34,7 +39,7 @@ $selectedParams = $status !== 'all' ? array_merge($params, [$status]) : $params;
 if (($_GET['export'] ?? '') === 'csv') {
     $records = $db->select(
         'SELECT a.id, a.nisn, a.nik, a.nama_lengkap, a.jenis_kelamin, a.tahun_lulus, a.jurusan,
-                a.no_hp, a.status_utama, a.nama_perusahaan, a.posisi, a.nama_pt, a.nama_usaha,
+                a.no_hp, a.alamat, a.status_utama, a.nama_perusahaan, a.posisi, a.nama_pt, a.nama_usaha,
                 u.email, u.status, u.created_at' . $selection . ' ORDER BY a.tahun_lulus DESC, a.nama_lengkap, a.id',
         $selectedParams
     );
@@ -44,7 +49,7 @@ if (($_GET['export'] ?? '') === 'csv') {
     $output = fopen('php://output', 'wb');
     fwrite($output, "\xEF\xBB\xBF");
     fputcsv($output, [
-        'ID', 'NISN', 'NIK', 'Nama Lengkap', 'L/P', 'Tahun Lulus', 'Jurusan', 'No HP', 'Status Karier',
+        'ID', 'NISN', 'NIK', 'Nama Lengkap', 'L/P', 'Tahun Lulus', 'Jurusan', 'No HP', 'Alamat', 'Status Karier',
         'Perusahaan', 'Posisi', 'Kampus PT', 'Usaha', 'Email', 'Status Akun', 'Tanggal Registrasi',
     ], ',', '"', '');
     foreach ($records as $record) {
@@ -69,7 +74,9 @@ $listUrl = adminAlumniUrl($indexPath, $filters);
 $pagination = paginate($total, 15, $listUrl);
 $returnFilters = $filters + ($pagination->current_page > 1 ? ['page' => $pagination->current_page] : []);
 $alumniList = $db->select(
-    'SELECT a.id, a.nama_lengkap, a.foto_profil, a.jurusan, a.tahun_lulus, a.status_utama, u.status AS user_status' .
+    'SELECT a.id, a.nama_lengkap, a.nisn, a.no_hp, a.foto_profil, a.jurusan, a.tahun_lulus,
+            a.status_utama, a.nama_perusahaan, a.posisi, a.nama_pt, a.jurusan_pt,
+            a.nama_usaha, a.bidang_usaha, a.is_public, u.email, u.status AS user_status' .
     $selection . " ORDER BY u.created_at DESC, a.id DESC LIMIT {$pagination->per_page} OFFSET {$pagination->offset}",
     $selectedParams
 );
@@ -77,7 +84,7 @@ $programs = $db->select("SELECT DISTINCT jurusan FROM alumni WHERE jurusan IS NO
 $years = $db->select("SELECT DISTINCT tahun_lulus FROM alumni WHERE tahun_lulus IS NOT NULL ORDER BY tahun_lulus DESC");
 
 $pageTitle = 'Kelola Alumni';
-$pageSubtitle = 'Verifikasi pendaftaran dan kelola data lulusan.';
+$pageSubtitle = 'Verifikasi pendaftaran, lengkapi biodata, dan kelola akun lulusan.';
 ?>
 <?php require __DIR__ . '/../../templates/header.php'; ?>
 <?php require __DIR__ . '/../../templates/sidebar.php'; ?>
@@ -87,7 +94,7 @@ $pageSubtitle = 'Verifikasi pendaftaran dan kelola data lulusan.';
         <div class="alumni-admin-intro">
             <div>
                 <h2 id="alumni-list-title">Daftar Alumni</h2>
-                <p><?= number_format($total, 0, ',', '.') ?> alumni<?= $filters ? ' sesuai filter' : '' ?></p>
+                <p><?= number_format($total, 0, ',', '.') ?> alumni<?= $filters ? ' sesuai filter' : ' terdaftar' ?></p>
             </div>
             <div class="alumni-admin-actions">
                 <a class="alumni-admin-button" href="<?= e(adminAlumniUrl($indexPath, $filters + ['export' => 'csv'])) ?>">Unduh CSV <span aria-hidden="true">↓</span></a>
@@ -129,6 +136,15 @@ $pageSubtitle = 'Verifikasi pendaftaran dan kelola data lulusan.';
                         <?php endforeach; ?>
                     </select>
                 </div>
+                <div>
+                    <label for="alumni-career">Status karier</label>
+                    <select id="alumni-career" name="karier">
+                        <option value="">Semua karier</option>
+                        <?php foreach (ADMIN_ALUMNI_CAREER_STATES as $cKey => $cLabel): ?>
+                            <option value="<?= e($cKey) ?>"<?= $karier === $cKey ? ' selected' : '' ?>><?= e($cLabel) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
                 <div class="alumni-admin-actions">
                     <button type="submit" class="alumni-admin-button is-primary">Terapkan</button>
                     <?php if ($filters): ?><a class="alumni-admin-link" href="<?= e(base_url($indexPath)) ?>">Reset</a><?php endif; ?>
@@ -138,7 +154,7 @@ $pageSubtitle = 'Verifikasi pendaftaran dan kelola data lulusan.';
 
         <?php if (!$alumniList): ?>
             <div class="alumni-admin-empty">
-                <h3><?= $status === 'pending' && $search === '' && $jurusan === '' && $tahun === '' ? 'Tidak ada pendaftaran yang menunggu' : 'Tidak ada alumni yang ditemukan' ?></h3>
+                <h3><?= $status === 'pending' && $search === '' && $jurusan === '' && $tahun === '' && $karier === '' ? 'Tidak ada pendaftaran yang menunggu' : 'Tidak ada alumni yang ditemukan' ?></h3>
                 <?php if ($filters): ?><a class="alumni-admin-link" href="<?= e(base_url($indexPath)) ?>">Lihat Semua Alumni</a><?php endif; ?>
             </div>
         <?php else: ?>
@@ -146,40 +162,61 @@ $pageSubtitle = 'Verifikasi pendaftaran dan kelola data lulusan.';
                 <table class="alumni-admin-table" role="table">
                     <thead role="rowgroup"><tr role="row">
                         <th scope="col" role="columnheader">Alumni</th>
-                        <th scope="col" role="columnheader">Jurusan dan tahun lulus</th>
-                        <th scope="col" role="columnheader">Karier</th>
-                        <th scope="col" role="columnheader">Status akun</th>
+                        <th scope="col" role="columnheader">Jurusan &amp; Angkatan</th>
+                        <th scope="col" role="columnheader">Karier &amp; Instansi</th>
+                        <th scope="col" role="columnheader">Status &amp; Visibilitas</th>
                         <th scope="col" role="columnheader">Aksi</th>
                     </tr></thead>
                     <tbody role="rowgroup">
                         <?php foreach ($alumniList as $person): ?>
                             <?php
-                            $accountStatus = $person['user_status'];
+                            $accountStatus = (string) $person['user_status'];
                             $pending = $accountStatus === 'pending';
-                            $avatar = adminAlumniAvatar($person['foto_profil']);
+                            $avatar = adminAlumniAvatar($person['foto_profil'] ?? null);
                             $profileUrl = adminAlumniUrl('/admin/alumni/detail', ['id' => (int) $person['id']] + $returnFilters);
+                            $careerInfo = adminAlumniCareerSummary($person);
+                            $metaParts = array_filter([
+                                trim((string) ($person['email'] ?? '')),
+                                !empty($person['nisn']) ? 'NISN ' . trim((string) $person['nisn']) : '',
+                            ]);
                             ?>
                             <tr role="row">
                                 <th scope="row" role="rowheader" class="alumni-admin-identity">
                                     <div>
                                         <span class="alumni-admin-avatar" aria-hidden="true">
                                             <?php if ($avatar): ?><img src="<?= e($avatar) ?>" alt="" width="36" height="36" loading="lazy">
-                                            <?php else: ?><?= e(getInitials($person['nama_lengkap'])) ?><?php endif; ?>
+                                            <?php else: ?><?= e(getInitials((string) $person['nama_lengkap'])) ?><?php endif; ?>
                                         </span>
-                                        <span><?= e($person['nama_lengkap']) ?></span>
+                                        <div class="alumni-admin-id-text">
+                                            <a class="alumni-admin-name-link" href="<?= e($profileUrl) ?>"><?= e((string) $person['nama_lengkap']) ?></a>
+                                            <?php if ($metaParts): ?>
+                                                <span class="alumni-admin-submeta"><?= e(implode(' · ', $metaParts)) ?></span>
+                                            <?php endif; ?>
+                                        </div>
                                     </div>
                                 </th>
                                 <td role="cell" class="alumni-admin-program">
-                                    <?= e($person['jurusan']) ?>
-                                    <span class="alumni-admin-muted">Lulus <?= e($person['tahun_lulus']) ?></span>
+                                    <span><?= e((string) ($person['jurusan'] ?: '-')) ?></span>
+                                    <span class="alumni-admin-muted">
+                                        Lulus <?= e((string) ($person['tahun_lulus'] ?: '-')) ?>
+                                        <?= !empty($person['no_hp']) ? ' · ' . e((string) $person['no_hp']) : '' ?>
+                                    </span>
                                 </td>
-                                <td role="cell" class="alumni-admin-career"><?= e(ADMIN_ALUMNI_CAREER_STATES[$person['status_utama'] ?? ''] ?? 'Belum tercantum') ?></td>
+                                <td role="cell" class="alumni-admin-career">
+                                    <span class="alumni-career-pill tone-<?= e($careerInfo['tone']) ?>"><?= e($careerInfo['label']) ?></span>
+                                    <?php if ($careerInfo['detail'] !== ''): ?>
+                                        <span class="alumni-admin-submeta"><?= e($careerInfo['detail']) ?></span>
+                                    <?php endif; ?>
+                                </td>
                                 <td role="cell" class="alumni-admin-status">
-                                    <span class="alumni-admin-badge" data-status="<?= e($accountStatus) ?>"><?= e(ADMIN_ALUMNI_ACCOUNT_STATES[$accountStatus] ?? 'Nonaktif') ?></span>
+                                    <div class="alumni-admin-status-stack">
+                                        <span class="alumni-admin-badge" data-status="<?= e($accountStatus) ?>"><?= e(ADMIN_ALUMNI_ACCOUNT_STATES[$accountStatus] ?? 'Nonaktif') ?></span>
+                                        <span class="alumni-admin-vis"><?= !empty($person['is_public']) ? 'Publik' : 'Privat' ?></span>
+                                    </div>
                                 </td>
                                 <td role="cell" class="alumni-admin-row-action">
                                     <a class="alumni-admin-link<?= $pending ? ' is-review' : '' ?>" href="<?= e($profileUrl) ?>">
-                                        <?= $pending ? 'Tinjau' : 'Lihat Profil' ?><span class="sr-only"> <?= e($person['nama_lengkap']) ?></span> <span aria-hidden="true">→</span>
+                                        <?= $pending ? 'Tinjau' : 'Lihat Profil' ?><span class="sr-only"> <?= e((string) $person['nama_lengkap']) ?></span> <span aria-hidden="true">→</span>
                                     </a>
                                 </td>
                             </tr>

@@ -2,6 +2,7 @@
 
 requireRole('admin');
 require_once __DIR__ . '/../../lib/admin_alumni.php';
+require_once __DIR__ . '/../../lib/upload.php';
 
 $db = db();
 $filters = adminAlumniFilters($_GET);
@@ -25,17 +26,30 @@ if (!$alumni) {
 $userId = (int) $alumni['user_id'];
 $detailUrl = adminAlumniUrl('/admin/alumni/detail', ['id' => $id] + $filters);
 $pending = $alumni['user_status'] === 'pending';
+$jurusanOptions = $config['jurusans'] ?? [];
+$currentYear = (int) date('Y');
 $editErrors = [];
 $editValues = $alumni;
+$editIsPublic = !empty($alumni['is_public']);
 $editFields = [
     'nama_lengkap' => ['Nama lengkap', 255, 'text', true],
     'email' => ['Alamat email', 254, 'email', true],
     'nisn' => ['NISN', 20, 'text', false],
     'nik' => ['NIK', 16, 'text', false],
+    'jenis_kelamin' => ['Jenis kelamin', 1, 'select_gender', false],
+    'tempat_lahir' => ['Tempat lahir', 100, 'text', false],
+    'tanggal_lahir' => ['Tanggal lahir', 10, 'date', false],
     'tahun_lulus' => ['Tahun lulus', 4, 'text', true],
-    'jurusan' => ['Jurusan', 100, 'text', true],
+    'jurusan' => ['Jurusan', 100, 'select_jurusan', true],
     'no_hp' => ['Nomor HP', 20, 'tel', false],
-    'alamat' => ['Alamat', 2000, 'textarea', false],
+    'status_utama' => ['Status karier', 30, 'select_career', false],
+    'nama_perusahaan' => ['Perusahaan', 255, 'text', false],
+    'posisi' => ['Posisi', 100, 'text', false],
+    'nama_pt' => ['Perguruan tinggi', 255, 'text', false],
+    'jurusan_pt' => ['Program studi', 100, 'text', false],
+    'nama_usaha' => ['Nama usaha', 255, 'text', false],
+    'bidang_usaha' => ['Bidang usaha', 100, 'text', false],
+    'alamat' => ['Alamat lengkap', 2000, 'textarea', false],
 ];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -102,21 +116,78 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $editErrors[$field] = $label . ' maksimal ' . $max . ' karakter.';
             }
         }
+        $editIsPublic = ($_POST['is_public'] ?? '') === '1';
 
         if (!$editErrors && !filter_var($editValues['email'], FILTER_VALIDATE_EMAIL)) {
             $editErrors['email'] = 'Masukkan alamat email yang valid.';
         }
-        if (!isset($editErrors['tahun_lulus']) && (!ctype_digit($editValues['tahun_lulus']) || (int) $editValues['tahun_lulus'] < 1901 || (int) $editValues['tahun_lulus'] > (int) date('Y'))) {
+        if (!isset($editErrors['tahun_lulus']) && (!ctype_digit($editValues['tahun_lulus']) || (int) $editValues['tahun_lulus'] < 1901 || (int) $editValues['tahun_lulus'] > $currentYear)) {
             $editErrors['tahun_lulus'] = 'Masukkan tahun kelulusan yang valid.';
+        }
+        if ($editValues['jenis_kelamin'] !== '' && !in_array($editValues['jenis_kelamin'], ['L', 'P'], true)) {
+            $editErrors['jenis_kelamin'] = 'Pilih jenis kelamin yang valid.';
+        }
+        if ($editValues['tanggal_lahir'] !== '') {
+            $dt = DateTimeImmutable::createFromFormat('Y-m-d', $editValues['tanggal_lahir']);
+            if (!$dt || $dt->format('Y-m-d') !== $editValues['tanggal_lahir']) {
+                $editErrors['tanggal_lahir'] = 'Tanggal lahir tidak valid.';
+            }
+        }
+        if ($editValues['status_utama'] !== '' && !array_key_exists($editValues['status_utama'], ADMIN_ALUMNI_CAREER_STATES)) {
+            $editErrors['status_utama'] = 'Pilih status karier yang tersedia.';
+        }
+
+        $newPhotoRel = $alumni['foto_profil'] ?? null;
+        $uploader = null;
+        $uploadedFilename = null;
+        $hasPhoto = isset($_FILES['foto_profil']) && (int) ($_FILES['foto_profil']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE;
+        if (!$editErrors && $hasPhoto) {
+            $ext = strtolower(pathinfo((string) ($_FILES['foto_profil']['name'] ?? ''), PATHINFO_EXTENSION));
+            if (!in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)) {
+                $editErrors['foto_profil'] = 'Format foto harus JPG, PNG, atau WEBP.';
+            } else {
+                $uploader = new FileUploader('avatar');
+                if ($uploader->upload($_FILES['foto_profil'])) {
+                    $uploadedFilename = $uploader->getFilename();
+                    $newPhotoRel = 'uploads/avatars/' . $uploadedFilename;
+                } else {
+                    $editErrors['foto_profil'] = $uploader->getError() ?: 'Gagal mengunggah foto profil.';
+                }
+            }
         }
 
         if (!$editErrors) {
             $db->beginTransaction();
             try {
                 $db->update(
-                    'UPDATE alumni SET nama_lengkap = ?, nisn = ?, nik = ?, tahun_lulus = ?, jurusan = ?, no_hp = ?, alamat = ? WHERE id = ?',
-                    [$editValues['nama_lengkap'], $editValues['nisn'] ?: null, $editValues['nik'] ?: null,
-                     $editValues['tahun_lulus'], $editValues['jurusan'], $editValues['no_hp'] ?: null, $editValues['alamat'] ?: null, $id]
+                    'UPDATE alumni SET
+                        nama_lengkap = ?, nisn = ?, nik = ?, jenis_kelamin = ?, tempat_lahir = ?, tanggal_lahir = ?,
+                        tahun_lulus = ?, jurusan = ?, no_hp = ?, alamat = ?, foto_profil = ?,
+                        status_utama = ?, nama_perusahaan = ?, posisi = ?, nama_pt = ?, jurusan_pt = ?,
+                        nama_usaha = ?, bidang_usaha = ?, is_public = ?
+                     WHERE id = ?',
+                    [
+                        $editValues['nama_lengkap'],
+                        $editValues['nisn'] ?: null,
+                        $editValues['nik'] ?: null,
+                        $editValues['jenis_kelamin'] ?: null,
+                        $editValues['tempat_lahir'] ?: null,
+                        $editValues['tanggal_lahir'] ?: null,
+                        $editValues['tahun_lulus'],
+                        $editValues['jurusan'],
+                        $editValues['no_hp'] ?: null,
+                        $editValues['alamat'] ?: null,
+                        $newPhotoRel,
+                        $editValues['status_utama'] ?: null,
+                        $editValues['nama_perusahaan'] ?: null,
+                        $editValues['posisi'] ?: null,
+                        $editValues['nama_pt'] ?: null,
+                        $editValues['jurusan_pt'] ?: null,
+                        $editValues['nama_usaha'] ?: null,
+                        $editValues['bidang_usaha'] ?: null,
+                        $editIsPublic ? 1 : 0,
+                        $id,
+                    ]
                 );
                 $db->update("UPDATE users SET email = ? WHERE id = ? AND role = 'alumni'", [$editValues['email'], $userId]);
                 logActivity(getUserId(), 'Update Alumni Profile', "Alumni ID: $id");
@@ -126,6 +197,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 exit;
             } catch (PDOException $error) {
                 $db->rollback();
+                if ($uploader && $uploadedFilename) {
+                    $uploader->delete($uploadedFilename);
+                }
                 if ((int) ($error->errorInfo[1] ?? 0) === 1062) {
                     $editErrors['email'] = 'Alamat email sudah digunakan.';
                 } else {
@@ -137,13 +211,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
+$ttlText = implode(', ', array_filter([
+    trim((string) ($alumni['tempat_lahir'] ?? '')),
+    !empty($alumni['tanggal_lahir']) ? format_date((string) $alumni['tanggal_lahir'], 'j F Y') : '',
+]));
+$genderText = match ($alumni['jenis_kelamin'] ?? '') {
+    'L' => 'Laki-laki',
+    'P' => 'Perempuan',
+    default => null,
+};
+
 $profileFields = [
-    'NISN' => $alumni['nisn'], 'NIK' => $alumni['nik'], 'Jurusan' => $alumni['jurusan'],
-    'Tahun lulus' => $alumni['tahun_lulus'], 'Email' => $alumni['email'],
-    'Nomor HP' => $alumni['no_hp'], 'Alamat' => $alumni['alamat'],
-    'Tanggal daftar' => $alumni['register_date'] ? format_date($alumni['register_date'], 'j F Y') : null,
+    'NISN' => $alumni['nisn'],
+    'NIK' => $alumni['nik'],
+    'Jenis kelamin' => $genderText,
+    'Tempat, tanggal lahir' => $ttlText ?: null,
+    'Jurusan' => $alumni['jurusan'],
+    'Tahun lulus' => $alumni['tahun_lulus'],
+    'Email' => $alumni['email'],
+    'Nomor HP' => $alumni['no_hp'],
+    'Alamat' => $alumni['alamat'],
+    'Visibilitas direktori' => !empty($alumni['is_public']) ? 'Tampil di direktori publik' : 'Privat (khusus internal)',
+    'Tanggal daftar' => $alumni['register_date'] ? format_date((string) $alumni['register_date'], 'j F Y') : null,
 ];
-$careerStatus = $alumni['status_utama'] ?? '';
+$careerStatus = (string) ($alumni['status_utama'] ?? '');
 $careerFields = match ($careerStatus) {
     'bekerja' => ['Perusahaan' => $alumni['nama_perusahaan'], 'Posisi' => $alumni['posisi']],
     'kuliah' => ['Perguruan tinggi' => $alumni['nama_pt'], 'Program studi' => $alumni['jurusan_pt']],
@@ -152,14 +243,16 @@ $careerFields = match ($careerStatus) {
 };
 $tracerStudy = $db->selectOne(
     'SELECT f.tahun_ajaran, r.submitted_at FROM tracer_study_responses r JOIN tracer_study_forms f ON f.id = r.form_id
-     WHERE r.alumni_id = ? ORDER BY r.submitted_at DESC, r.id DESC LIMIT 1', [$id]
+     WHERE r.alumni_id = ? ORDER BY r.submitted_at DESC, r.id DESC LIMIT 1',
+    [$id]
 );
 $applications = $db->select(
     'SELECT l.status, l.created_at, lo.judul, p.nama_perusahaan FROM lamaran l JOIN lowongan lo ON lo.id = l.lowongan_id
-     LEFT JOIN perusahaan p ON p.id = lo.perusahaan_id WHERE l.alumni_id = ? ORDER BY l.created_at DESC, l.id DESC LIMIT 10', [$id]
+     LEFT JOIN perusahaan p ON p.id = lo.perusahaan_id WHERE l.alumni_id = ? ORDER BY l.created_at DESC, l.id DESC LIMIT 10',
+    [$id]
 );
 $activities = $db->select('SELECT aktivitas, detail, created_at FROM log_aktivitas WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT 20', [$userId]);
-$avatar = adminAlumniAvatar($alumni['foto_profil']);
+$avatar = adminAlumniAvatar($alumni['foto_profil'] ?? null);
 $pageTitle = $pending ? 'Tinjau Pendaftaran' : 'Profil Alumni';
 $pageSubtitle = 'Identitas, kelulusan, dan aktivitas alumni.';
 ?>
@@ -174,14 +267,14 @@ $pageSubtitle = 'Identitas, kelulusan, dan aktivitas alumni.';
             <div class="alumni-admin-profile-id">
                 <span class="alumni-admin-avatar" aria-hidden="true">
                     <?php if ($avatar): ?><img src="<?= e($avatar) ?>" alt="" width="52" height="52">
-                    <?php else: ?><?= e(getInitials($alumni['nama_lengkap'])) ?><?php endif; ?>
+                    <?php else: ?><?= e(getInitials((string) $alumni['nama_lengkap'])) ?><?php endif; ?>
                 </span>
                 <div>
-                    <h2 id="alumni-profile-title"><?= e($alumni['nama_lengkap']) ?></h2>
-                    <p><?= e($alumni['jurusan']) ?> · Lulus <?= e($alumni['tahun_lulus']) ?></p>
+                    <h2 id="alumni-profile-title"><?= e((string) $alumni['nama_lengkap']) ?></h2>
+                    <p><?= e((string) $alumni['jurusan']) ?> · Lulus <?= e((string) $alumni['tahun_lulus']) ?></p>
                 </div>
             </div>
-            <span class="alumni-admin-badge" data-status="<?= e($alumni['user_status']) ?>"><?= e(ADMIN_ALUMNI_ACCOUNT_STATES[$alumni['user_status']] ?? 'Nonaktif') ?></span>
+            <span class="alumni-admin-badge" data-status="<?= e((string) $alumni['user_status']) ?>"><?= e(ADMIN_ALUMNI_ACCOUNT_STATES[$alumni['user_status']] ?? 'Nonaktif') ?></span>
         </div>
 
         <div class="alumni-admin-profile-body">
@@ -219,23 +312,54 @@ $pageSubtitle = 'Identitas, kelulusan, dan aktivitas alumni.';
                 <?php if ($editErrors): ?>
                     <p class="alumni-admin-error" role="alert"><?= e($editErrors['general'] ?? 'Periksa kembali kolom yang ditandai.') ?></p>
                 <?php endif; ?>
-                <form class="alumni-admin-edit" method="post" action="<?= e($detailUrl) ?>">
+                <form class="alumni-admin-edit" method="post" action="<?= e($detailUrl) ?>" enctype="multipart/form-data">
                     <?= csrfField() ?>
                     <div class="alumni-admin-fields">
+                        <div>
+                            <label for="edit-photo">Perbarui foto profil (opsional)</label>
+                            <input id="edit-photo" name="foto_profil" type="file" accept="image/jpeg,image/png,image/webp">
+                            <?php if (isset($editErrors['foto_profil'])): ?><p class="alumni-admin-error"><?= e($editErrors['foto_profil']) ?></p><?php endif; ?>
+                        </div>
                         <?php foreach ($editFields as $field => [$label, $max, $type, $required]): ?>
                             <div>
                                 <label for="edit-<?= e($field) ?>"><?= e($label) ?></label>
                                 <?php if ($type === 'textarea'): ?>
-                                    <textarea id="edit-<?= e($field) ?>" name="<?= e($field) ?>" maxlength="<?= $max ?>"><?= e((string) $editValues[$field]) ?></textarea>
+                                    <textarea id="edit-<?= e($field) ?>" name="<?= e($field) ?>" maxlength="<?= $max ?>"><?= e((string) ($editValues[$field] ?? '')) ?></textarea>
+                                <?php elseif ($type === 'select_gender'): ?>
+                                    <select id="edit-<?= e($field) ?>" name="<?= e($field) ?>">
+                                        <option value="">Belum diisi</option>
+                                        <option value="L"<?= ($editValues[$field] ?? '') === 'L' ? ' selected' : '' ?>>Laki-laki</option>
+                                        <option value="P"<?= ($editValues[$field] ?? '') === 'P' ? ' selected' : '' ?>>Perempuan</option>
+                                    </select>
+                                <?php elseif ($type === 'select_jurusan'): ?>
+                                    <?php $opts = in_array($editValues[$field] ?? '', $jurusanOptions, true) || empty($editValues[$field]) ? $jurusanOptions : array_merge([$editValues[$field]], $jurusanOptions); ?>
+                                    <select id="edit-<?= e($field) ?>" name="<?= e($field) ?>" required>
+                                        <?php foreach ($opts as $opt): ?>
+                                            <option value="<?= e($opt) ?>"<?= ($editValues[$field] ?? '') === $opt ? ' selected' : '' ?>><?= e($opt) ?></option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                <?php elseif ($type === 'select_career'): ?>
+                                    <select id="edit-<?= e($field) ?>" name="<?= e($field) ?>">
+                                        <option value="">Belum diisi</option>
+                                        <?php foreach (ADMIN_ALUMNI_CAREER_STATES as $cKey => $cLabel): ?>
+                                            <option value="<?= e($cKey) ?>"<?= ($editValues[$field] ?? '') === $cKey ? ' selected' : '' ?>><?= e($cLabel) ?></option>
+                                        <?php endforeach; ?>
+                                    </select>
                                 <?php else: ?>
                                     <input id="edit-<?= e($field) ?>" name="<?= e($field) ?>" type="<?= e($type) ?>" maxlength="<?= $max ?>"
-                                           value="<?= e((string) $editValues[$field]) ?>" <?= $required ? 'required' : '' ?>
+                                           value="<?= e((string) ($editValues[$field] ?? '')) ?>" <?= $required ? 'required' : '' ?>
                                            <?= $field === 'tahun_lulus' ? 'inputmode="numeric"' : '' ?>
                                            <?= isset($editErrors[$field]) ? 'aria-invalid="true" aria-describedby="' . e('edit-' . $field . '-error') . '"' : '' ?>>
                                 <?php endif; ?>
                                 <?php if (isset($editErrors[$field])): ?><p class="alumni-admin-error" id="edit-<?= e($field) ?>-error"><?= e($editErrors[$field]) ?></p><?php endif; ?>
                             </div>
                         <?php endforeach; ?>
+                        <div style="grid-column: 1 / -1;">
+                            <label class="alumni-checkbox-row" for="edit-public">
+                                <input id="edit-public" type="checkbox" name="is_public" value="1" <?= $editIsPublic ? 'checked' : '' ?>>
+                                <span>Tampilkan profil di direktori publik <strong>Jejaring Alumni</strong></span>
+                            </label>
+                        </div>
                     </div>
                     <button type="submit" name="action" value="update" class="alumni-admin-button is-primary">Simpan Perubahan</button>
                 </form>
@@ -250,7 +374,7 @@ $pageSubtitle = 'Identitas, kelulusan, dan aktivitas alumni.';
                 <?php foreach (['Status karier' => ADMIN_ALUMNI_CAREER_STATES[$careerStatus] ?? 'Belum tercantum'] + $careerFields + [
                     'Respons terakhir' => $tracerStudy ? 'Tahun ajaran ' . $tracerStudy['tahun_ajaran'] : 'Belum ada respons',
                 ] as $label => $value): ?>
-                    <div><dt><?= e($label) ?></dt><dd><?= e($value ?: '—') ?></dd></div>
+                    <div><dt><?= e($label) ?></dt><dd><?= e((string) ($value ?: '—')) ?></dd></div>
                 <?php endforeach; ?>
             </dl>
         </section>
@@ -262,7 +386,7 @@ $pageSubtitle = 'Identitas, kelulusan, dan aktivitas alumni.';
                 <?php if (!$applications): ?><p class="alumni-admin-muted">Belum ada lamaran.</p><?php endif; ?>
                 <ul class="alumni-admin-history" role="list">
                     <?php foreach ($applications as $application): ?>
-                        <li><strong><?= e($application['judul']) ?></strong> <?= statusBadge($application['status']) ?><p><?= e($application['nama_perusahaan'] ?? '') ?></p></li>
+                        <li><strong><?= e((string) $application['judul']) ?></strong> <?= statusBadge((string) $application['status']) ?><p><?= e((string) ($application['nama_perusahaan'] ?? '')) ?></p></li>
                     <?php endforeach; ?>
                 </ul>
             </details>
@@ -271,9 +395,9 @@ $pageSubtitle = 'Identitas, kelulusan, dan aktivitas alumni.';
                 <?php if (!$activities): ?><p class="alumni-admin-muted">Belum ada aktivitas.</p><?php endif; ?>
                 <ul class="alumni-admin-history" role="list">
                     <?php foreach ($activities as $activity): ?>
-                        <li><strong><?= e($activity['aktivitas']) ?></strong>
-                            <p><?= e($activity['detail'] ?? '') ?></p>
-                            <?php if ($activity['created_at']): ?><p><?= e(format_date($activity['created_at'], 'j F Y, H:i')) ?></p><?php endif; ?>
+                        <li><strong><?= e((string) $activity['aktivitas']) ?></strong>
+                            <p><?= e((string) ($activity['detail'] ?? '')) ?></p>
+                            <?php if (!empty($activity['created_at'])): ?><p><?= e(format_date((string) $activity['created_at'], 'j F Y, H:i')) ?></p><?php endif; ?>
                         </li>
                     <?php endforeach; ?>
                 </ul>
