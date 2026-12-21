@@ -23,7 +23,7 @@ $submitLabel = $isEdit ? 'Simpan Perubahan' : 'Posting Lowongan';
         <?php endif; ?>
     </div>
 
-    <form method="post" action="<?= e($actionUrl) ?>" class="alumni-admin-create-form">
+    <form method="post" action="<?= e($actionUrl) ?>" enctype="multipart/form-data" class="alumni-admin-create-form">
         <?= csrfField() ?>
         <?php if ($errors): ?>
             <p class="alumni-admin-create-error" tabindex="-1" role="alert"><?= e($errors['general'] ?? 'Periksa kembali kolom yang ditandai merah.') ?></p>
@@ -136,6 +136,32 @@ $submitLabel = $isEdit ? 'Simpan Perubahan' : 'Posting Lowongan';
                     <label for="job-benefit">Benefit &amp; fasilitas</label>
                     <textarea id="job-benefit" name="benefit" rows="4"
                               placeholder="- BPJS Kesehatan &amp; Ketenagakerjaan&#10;- Uang transport / makan"><?= e((string) ($values['benefit'] ?? '')) ?></textarea>
+                </div>
+
+                <div class="alumni-admin-create-field alumni-span-full">
+                    <label for="add-photo">Gambar / poster lowongan (opsional)</label>
+                    <div class="alumni-photo-upload">
+                        <div class="alumni-photo-preview" id="add-photo-preview" aria-hidden="true">
+                            <?php if (!empty($currentPosterUrl)): ?>
+                                <img src="<?= e($currentPosterUrl) ?>" alt="">
+                            <?php else: ?>
+                                <span>Foto</span>
+                            <?php endif; ?>
+                        </div>
+                        <div class="alumni-photo-input-col">
+                            <input id="add-photo" type="file" name="gambar" accept="image/jpeg,image/png,image/webp"
+                                   aria-describedby="add-photo-hint<?= isset($errors['gambar']) ? ' add-photo-error' : '' ?>"
+                                   <?= isset($errors['gambar']) ? 'aria-invalid="true"' : '' ?>>
+                            <p id="add-photo-hint" class="alumni-admin-create-hint">Format JPG, PNG, atau WEBP maksimal 2 MB. Jika dikosongkan, kartu lowongan menampilkan logo perusahaan atau logo BKK sekolah.<?= $isEdit && !empty($currentPosterUrl) ? ' Biarkan kosong jika tidak ingin mengganti gambar.' : '' ?></p>
+                            <?php if ($isEdit && !empty($currentPosterUrl)): ?>
+                                <label style="display:inline-flex;align-items:center;gap:.45rem;margin-top:.35rem;font-size:.82rem;color:#b91c1c;font-weight:600;cursor:pointer;">
+                                    <input type="checkbox" name="hapus_gambar" value="1">
+                                    Hapus gambar lowongan saat ini
+                                </label>
+                            <?php endif; ?>
+                            <?php if (isset($errors['gambar'])): ?><p id="add-photo-error" class="alumni-admin-error"><?= e($errors['gambar']) ?></p><?php endif; ?>
+                        </div>
+                    </div>
                 </div>
             </div>
         </fieldset>

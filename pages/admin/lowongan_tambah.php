@@ -2,6 +2,7 @@
 
 requireRole('admin');
 require_once __DIR__ . '/../../lib/admin_jobs.php';
+require_once __DIR__ . '/../../lib/jobs.php';
 
 $db = db();
 $returnFilters = adminJobFilters($_GET);
@@ -37,15 +38,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
+    $upload = ['error' => null, 'filename' => null, 'uploader' => null];
+    if (!$errors) {
+        $upload = jobProcessPosterUpload($_FILES, 'gambar');
+        if ($upload['error']) {
+            $errors['gambar'] = $upload['error'];
+        }
+    }
+
     if (!$errors) {
         $insertedId = $db->insert(
-            "INSERT INTO lowongan (user_id, perusahaan_id, judul, deskripsi, posisi, lokasi, tipe_kerja, gaji_min, gaji_max, requirements, benefit, deadline, status)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO lowongan (user_id, perusahaan_id, judul, deskripsi, gambar, posisi, lokasi, tipe_kerja, gaji_min, gaji_max, requirements, benefit, deadline, status)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [
                 $postUserId,
                 $perusahaanId,
                 $values['judul'],
                 $values['deskripsi'],
+                $upload['filename'],
                 $values['posisi'],
                 $values['lokasi'],
                 $values['tipe_kerja'],
@@ -63,11 +73,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             header('Location: ' . $returnUrl, true, 303);
             exit;
         }
+        if ($upload['filename']) {
+            jobDeletePoster($upload['filename']);
+        }
         $errors['general'] = 'Gagal menyimpan data lowongan. Coba lagi.';
     }
 }
 
 $formMode = 'create';
+$currentPosterUrl = null;
 $pageTitle = 'Tambah Lowongan Kerja';
 $pageSubtitle = 'Publikasikan lowongan baru atas nama sekolah atau mitra industri.';
 ?>

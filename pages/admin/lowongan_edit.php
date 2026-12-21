@@ -2,6 +2,7 @@
 
 requireRole('admin');
 require_once __DIR__ . '/../../lib/admin_jobs.php';
+require_once __DIR__ . '/../../lib/jobs.php';
 
 $db = db();
 $filters = adminJobFilters($_GET);
@@ -60,10 +61,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $postUserId = getUserId();
     }
 
+    $upload = ['error' => null, 'filename' => null, 'uploader' => null];
     if (!$errors) {
+        $upload = jobProcessPosterUpload($_FILES, 'gambar');
+        if ($upload['error']) {
+            $errors['gambar'] = $upload['error'];
+        }
+    }
+
+    if (!$errors) {
+        $oldPoster = (string) ($job['gambar'] ?? '');
+        $removePoster = ($_POST['hapus_gambar'] ?? '') === '1';
+        $posterFilename = $upload['filename'] ?: ($removePoster ? null : ($oldPoster !== '' ? $oldPoster : null));
+
         $db->update(
             "UPDATE lowongan SET
-                user_id = ?, perusahaan_id = ?, judul = ?, deskripsi = ?, posisi = ?, lokasi = ?,
+                user_id = ?, perusahaan_id = ?, judul = ?, deskripsi = ?, gambar = ?, posisi = ?, lokasi = ?,
                 tipe_kerja = ?, gaji_min = ?, gaji_max = ?, requirements = ?, benefit = ?, deadline = ?, status = ?, updated_at = NOW()
              WHERE id = ?",
             [
@@ -71,6 +84,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $perusahaanId,
                 $values['judul'],
                 $values['deskripsi'],
+                $posterFilename,
                 $values['posisi'],
                 $values['lokasi'],
                 $values['tipe_kerja'],
@@ -83,6 +97,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $id,
             ]
         );
+        if (($upload['filename'] && $oldPoster !== '' && $oldPoster !== $upload['filename']) || ($removePoster && $oldPoster !== '' && !$upload['filename'])) {
+            jobDeletePoster($oldPoster);
+        }
         logActivity(getUserId(), 'Edit Lowongan Admin', "Lowongan ID: $id (" . $values['judul'] . ')');
         setFlash('success', 'Perubahan lowongan kerja berhasil disimpan.');
         header('Location: ' . $returnUrl, true, 303);
@@ -91,6 +108,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $formMode = 'edit';
+$currentPosterUrl = jobPosterUrl($job['gambar'] ?? null);
 $pageTitle = 'Edit Lowongan Kerja';
 $pageSubtitle = 'Perbarui detail pekerjaan, kualifikasi, jadwal, dan status publikasi.';
 ?>

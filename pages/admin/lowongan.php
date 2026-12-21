@@ -3,6 +3,7 @@
 requireRole('admin');
 require_once __DIR__ . '/../../lib/admin_jobs.php';
 require_once __DIR__ . '/../../lib/admin_perusahaan.php';
+require_once __DIR__ . '/../../lib/jobs.php';
 
 $db = db();
 $indexPath = '/admin/lowongan';
@@ -28,6 +29,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             logActivity(getUserId(), 'close_lowongan', "Closed lowongan ID: $id");
             setFlash('success', 'Lowongan berhasil ditutup.');
         } elseif ($action === 'delete') {
+            $jobRow = $db->selectOne("SELECT gambar FROM lowongan WHERE id = ?", [$id]);
             $removed = $db->delete(
                 "DELETE lo FROM lowongan lo LEFT JOIN lamaran l ON l.lowongan_id = lo.id
                  WHERE lo.id = ? AND l.id IS NULL",
@@ -36,6 +38,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!$removed) {
                 setFlash('warning', 'Lowongan memiliki riwayat lamaran sehingga tidak bisa dihapus. Gunakan Tutup untuk menghentikan pendaftaran.');
             } else {
+                jobDeletePoster($jobRow['gambar'] ?? null);
                 logActivity(getUserId(), 'delete_lowongan', "Deleted lowongan ID: $id");
                 setFlash('success', 'Lowongan berhasil dihapus.');
             }
@@ -224,7 +227,7 @@ $pageSubtitle = 'Kelola publikasi lowongan BKK, mitra industri, dan pantau jumla
                             $jobId = (int) $job['id'];
                             $isOpen = ($job['status'] ?? '') === 'active';
                             $companyName = trim((string) ($job['nama_perusahaan'] ?? '')) ?: 'BKK SMK Pasundan 2 Bandung';
-                            $logoUrl = adminCompanyLogo($job['company_logo'] ?? null);
+                            $logoUrl = jobCompanyMarkUrl($job['company_logo'] ?? null, $job['perusahaan_id'] ?? null);
                             $salaryMin = !empty($job['gaji_min']) ? (string) $job['gaji_min'] : null;
                             $salaryMax = !empty($job['gaji_max']) ? (string) $job['gaji_max'] : null;
                             $salaryText = ($salaryMin || $salaryMax) ? format_salary_range($salaryMin, $salaryMax) : 'Gaji negotiable';

@@ -3,6 +3,7 @@ require_once __DIR__ . '/../../config/config.php';
 require_once __DIR__ . '/../../config/session.php';
 require_once __DIR__ . '/../../lib/functions.php';
 require_once __DIR__ . '/../../lib/auth.php';
+require_once __DIR__ . '/../../lib/jobs.php';
 
 requireRole('perusahaan');
 
@@ -81,9 +82,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if (empty($errors)) {
+        $upload = jobProcessPosterUpload($_FILES, 'gambar');
+        if ($upload['error']) {
+            $errors['gambar'] = $upload['error'];
+        }
+    }
+
+    if (empty($errors)) {
+        $oldPoster = (string) ($lowongan['gambar'] ?? '');
+        $removePoster = ($_POST['hapus_gambar'] ?? '') === '1';
+        $posterFilename = $upload['filename'] ?: ($removePoster ? null : ($oldPoster !== '' ? $oldPoster : null));
+
         $sql = "UPDATE lowongan SET
                 judul = ?,
                 deskripsi = ?,
+                gambar = ?,
                 posisi = ?,
                 lokasi = ?,
                 tipe_kerja = ?,
@@ -98,6 +111,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $result = $db->update($sql, [
             $old['judul'],
             $old['deskripsi'],
+            $posterFilename,
             $old['posisi'],
             $old['lokasi'],
             $old['tipe_kerja'],
@@ -110,10 +124,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $company['id']
         ]);
 
+        if (($upload['filename'] && $oldPoster !== '' && $oldPoster !== $upload['filename']) || ($removePoster && $oldPoster !== '' && !$upload['filename'])) {
+            jobDeletePoster($oldPoster);
+        }
+
         setFlash('success', 'Lowongan berhasil diperbarui!');
         redirect(base_url('/perusahaan/lowongan'));
     }
 }
+
+$currentPosterUrl = jobPosterUrl($lowongan['gambar'] ?? null);
 
 $csrfToken = generateCSRFToken();
 
@@ -142,7 +162,7 @@ require_once __DIR__ . '/../../templates/sidebar.php';
         <div class="mb-4 p-4 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm"><?= e($errors['general']) ?></div>
     <?php endif; ?>
 
-    <form method="POST" class="space-y-6">
+    <form method="POST" enctype="multipart/form-data" class="space-y-6">
         <input type="hidden" name="csrf_token" value="<?= e($csrfToken) ?>">
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -227,6 +247,33 @@ require_once __DIR__ . '/../../templates/sidebar.php';
             <textarea name="benefit" rows="3" placeholder="- Tunjangan kesehatan&#10;- Makan siang disediakan&#10;- Bonus performa tahunan" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm"><?= e($old['benefit'] ?? '') ?></textarea>
         </div>
 
+        <div class="p-4 rounded-xl border border-gray-200 bg-gray-50/70">
+            <label for="job-poster-input" class="block text-sm font-semibold text-gray-700 mb-2">Gambar / Poster Lowongan (Opsional)</label>
+            <div class="flex flex-col sm:flex-row sm:items-center gap-4">
+                <div id="job-poster-preview" class="w-24 h-16 rounded-lg border border-gray-200 bg-white flex items-center justify-center overflow-hidden flex-shrink-0">
+                    <?php if (!empty($currentPosterUrl)): ?>
+                        <img src="<?= e($currentPosterUrl) ?>" alt="" class="w-full h-full object-cover">
+                    <?php else: ?>
+                        <span class="text-xs text-gray-400 font-medium">Poster</span>
+                    <?php endif; ?>
+                </div>
+                <div class="flex-1 min-w-0 space-y-1">
+                    <input id="job-poster-input" type="file" name="gambar" accept="image/jpeg,image/png,image/webp"
+                           class="block w-full text-sm text-gray-600 file:mr-3 file:py-2 file:px-3.5 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100">
+                    <p class="text-xs text-gray-500">Format JPG, PNG, atau WEBP maksimal 2 MB.<?= !empty($currentPosterUrl) ? ' Biarkan kosong jika tidak ingin mengganti gambar.' : '' ?></p>
+                    <?php if (!empty($currentPosterUrl)): ?>
+                        <label class="inline-flex items-center gap-2 text-xs text-rose-600 font-medium cursor-pointer">
+                            <input type="checkbox" name="hapus_gambar" value="1" class="rounded border-gray-300 text-rose-600 focus:ring-rose-500">
+                            Hapus gambar lowongan saat ini
+                        </label>
+                    <?php endif; ?>
+                    <?php if (isset($errors['gambar'])): ?>
+                        <p class="text-red-500 text-xs font-semibold"><?= e($errors['gambar']) ?></p>
+                    <?php endif; ?>
+                </div>
+            </div>
+        </div>
+
         <div class="border-t border-gray-150 pt-6 flex justify-end gap-3">
             <a href="<?= base_url('/perusahaan/lowongan') ?>" class="px-5 py-2.5 border border-gray-300 rounded-lg text-sm font-semibold hover:bg-gray-50 transition">
                 Batal
@@ -241,6 +288,27 @@ require_once __DIR__ . '/../../templates/sidebar.php';
     </form>
 </div>
 
+<script>
+(() => {
+    const input = document.getElementById('job-poster-input');
+    const preview = document.getElementById('job-poster-preview');
+    if (!input || !preview) return;
+    input.addEventListener('change', () => {
+        const file = input.files && input.files[0];
+        if (!file || !/^image\/(jpeg|png|webp)$/.test(file.type)) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+            preview.innerHTML = '';
+            const img = document.createElement('img');
+            img.src = String(ev.target?.result || '');
+            img.alt = '';
+            img.className = 'w-full h-full object-cover';
+            preview.appendChild(img);
+        };
+        reader.readAsDataURL(file);
+    });
+})();
+</script>
 <?php
 require_once __DIR__ . '/../../templates/footer_sidebar.php';
 require_once __DIR__ . '/../../templates/footer.php';

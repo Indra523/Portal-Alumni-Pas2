@@ -2,6 +2,7 @@
 
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../lib/functions.php';
+require_once __DIR__ . '/../../lib/jobs.php';
 
 $pageTitle = 'Lowongan Kerja & Magang';
 $db = db();
@@ -59,7 +60,7 @@ $totalPages = max(1, (int) ceil($total / $perPage));
 $page = min($totalPages, max(1, (int) $readQuery('page')));
 $offset = ($page - 1) * $perPage;
 $jobs = $db->select(
-    "SELECT l.id, l.judul, l.lokasi, l.tipe_kerja, l.gaji_min, l.gaji_max, l.deadline,
+    "SELECT l.id, l.perusahaan_id, l.judul, l.gambar AS job_gambar, l.lokasi, l.tipe_kerja, l.gaji_min, l.gaji_max, l.deadline,
             $openRule AS is_open, DATEDIFF(l.deadline, CURDATE()) AS days_left,
             p.nama_perusahaan, p.logo AS company_logo
      $source $where
@@ -169,9 +170,8 @@ require_once __DIR__ . '/../../templates/header.php';
                         <?php
                         $detailUrl = base_url('/lowongan/detail?id=' . (int) $job['id']);
                         $companyName = trim((string) $job['nama_perusahaan']) ?: 'BKK SMK Pasundan 2 Bandung';
-                        $logo = (string) $job['company_logo'];
-                        $hasLogo = preg_match('/\A[a-zA-Z0-9][a-zA-Z0-9._-]*\.(?:png|jpe?g|webp|gif)\z/i', $logo)
-                            && is_file(__DIR__ . '/../../uploads/companies/' . $logo);
+                        $markUrl = jobCompanyMarkUrl($job['company_logo'] ?? null, $job['perusahaan_id'] ?? null);
+                        $posterUrl = jobPosterUrl($job['job_gambar'] ?? null);
                         $salaryMin = (float) $job['gaji_min'] > 0 ? $job['gaji_min'] : null;
                         $salaryMax = (float) $job['gaji_max'] > 0 ? $job['gaji_max'] : null;
                         $hasSalary = $salaryMin !== null || $salaryMax !== null;
@@ -183,8 +183,8 @@ require_once __DIR__ . '/../../templates/header.php';
                         <li class="job-board-row">
                             <div class="job-board-summary">
                                 <span class="job-board-company-mark" aria-hidden="true">
-                                    <?php if ($hasLogo): ?>
-                                        <img src="<?= e(base_url('/uploads/companies/' . rawurlencode($logo))) ?>" alt=""
+                                    <?php if ($markUrl): ?>
+                                        <img src="<?= e($markUrl) ?>" alt=""
                                              width="40" height="40" loading="lazy" decoding="async">
                                     <?php else: ?>
                                         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
@@ -203,6 +203,11 @@ require_once __DIR__ . '/../../templates/header.php';
                                             <span class="job-board-type"><?= e($workTypes[$job['tipe_kerja']]) ?></span>
                                         <?php endif; ?>
                                     </p>
+                                    <?php if ($posterUrl): ?>
+                                        <a class="job-board-poster-thumb" href="<?= e($detailUrl) ?>" tabindex="-1" aria-hidden="true">
+                                            <img src="<?= e($posterUrl) ?>" alt="" width="240" height="135" loading="lazy" decoding="async">
+                                        </a>
+                                    <?php endif; ?>
                                 </div>
                             </div>
 

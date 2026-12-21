@@ -18,7 +18,7 @@ $totalAlumni = $db->count("
 $lowonganAktif = $db->count("SELECT COUNT(*) FROM lowongan WHERE status = 'active' AND (deadline IS NULL OR deadline >= CURDATE())");
 $tracerResponses = $db->count("SELECT COUNT(*) FROM tracer_study_responses");
 $recentJobs = $db->select("
-    SELECT l.id, l.judul, l.lokasi, l.tipe_kerja, l.gaji_min, l.gaji_max, l.deadline,
+    SELECT l.id, l.perusahaan_id, l.judul, l.gambar AS job_gambar, l.lokasi, l.tipe_kerja, l.gaji_min, l.gaji_max, l.deadline,
            p.nama_perusahaan, p.logo AS company_logo
     FROM lowongan l
     LEFT JOIN perusahaan p ON l.perusahaan_id = p.id

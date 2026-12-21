@@ -8,6 +8,7 @@
 
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../lib/comments.php';
+require_once __DIR__ . '/../../lib/jobs.php';
 $db = db();
 
 // Get job ID
@@ -56,6 +57,8 @@ $commentTargetId = (int) $jobId;
 $commentReturnUrl = '/lowongan/detail?id=' . (int) $jobId . '#komentar';
 $commentState = handleCommentRequest($commentTargetType, $commentTargetId, $commentReturnUrl, $job['judul']);
 $commentsData = fetchComments($commentTargetType, $commentTargetId, isAdmin());
+$companyMarkUrl = jobCompanyMarkUrl($job['company_logo'] ?? null, $job['perusahaan_id'] ?? null);
+$jobPosterUrl = jobPosterUrl($job['gambar'] ?? null);
 ?>
 <?php require_once __DIR__ . '/../../templates/header.php'; ?>
 
@@ -84,12 +87,17 @@ $commentsData = fetchComments($commentTargetType, $commentTargetId, isAdmin());
             <div class="lg:col-span-2 space-y-6">
                 <!-- Job Header Card -->
                 <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+                    <?php if ($jobPosterUrl): ?>
+                        <div class="border-b border-gray-100 bg-slate-50 p-3 sm:p-4">
+                            <img src="<?= e($jobPosterUrl) ?>" alt="Poster <?= e($job['judul']) ?>" class="w-full max-h-[420px] object-contain rounded-xl mx-auto">
+                        </div>
+                    <?php endif; ?>
                     <div class="p-6 lg:p-8">
                         <div class="flex items-start gap-5">
                             <!-- Company Logo -->
-                            <div class="w-20 h-20 bg-gradient-to-br from-gray-100 to-gray-200 rounded-2xl flex items-center justify-center flex-shrink-0">
-                                <?php if (!empty($job['company_logo'])): ?>
-                                    <img src="<?= base_url('/uploads/companies/' . e($job['company_logo'])) ?>" alt="" class="w-14 h-14 object-contain">
+                            <div class="w-20 h-20 bg-gradient-to-br from-gray-100 to-gray-200 rounded-2xl flex items-center justify-center flex-shrink-0 overflow-hidden <?= $companyMarkUrl ? 'bg-white border border-gray-200 p-2' : '' ?>">
+                                <?php if ($companyMarkUrl): ?>
+                                    <img src="<?= e($companyMarkUrl) ?>" alt="" class="w-full h-full object-contain">
                                 <?php else: ?>
                                     <svg class="w-10 h-10 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/>
@@ -278,9 +286,9 @@ $commentsData = fetchComments($commentTargetType, $commentTargetId, isAdmin());
                         <h3 class="font-bold text-gray-900 mb-4">Informasi Perusahaan</h3>
 
                         <div class="flex items-center gap-3 mb-4 pb-4 border-b border-gray-100">
-                            <div class="w-12 h-12 bg-gray-100 rounded-xl flex items-center justify-center">
-                                <?php if (!empty($job['company_logo'])): ?>
-                                    <img src="<?= base_url('/uploads/companies/' . e($job['company_logo'])) ?>" alt="" class="w-8 h-8 object-contain">
+                            <div class="w-12 h-12 rounded-xl flex items-center justify-center overflow-hidden <?= $companyMarkUrl ? 'bg-white border border-gray-200 p-1.5' : 'bg-gray-100' ?>">
+                                <?php if ($companyMarkUrl): ?>
+                                    <img src="<?= e($companyMarkUrl) ?>" alt="" class="w-full h-full object-contain">
                                 <?php else: ?>
                                     <svg class="w-6 h-6 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/>
@@ -344,11 +352,12 @@ $commentsData = fetchComments($commentTargetType, $commentTargetId, isAdmin());
             <h2 class="text-xl font-bold text-gray-900 mb-6">Lowongan Serupa</h2>
             <div class="grid md:grid-cols-3 gap-6">
                 <?php foreach ($relatedJobs as $related): ?>
+                    <?php $relatedMarkUrl = jobCompanyMarkUrl($related['company_logo'] ?? null, $related['perusahaan_id'] ?? null); ?>
                     <a href="<?= base_url('/lowongan/detail?id=' . $related['id']) ?>" class="group bg-white rounded-2xl border border-gray-200 hover:border-primary/30 hover:shadow-lg transition-all duration-300 p-5">
                         <div class="flex items-start gap-3 mb-3">
-                            <div class="w-10 h-10 bg-gray-100 rounded-lg flex items-center justify-center">
-                                <?php if (!empty($related['company_logo'])): ?>
-                                    <img src="<?= base_url('/uploads/companies/' . e($related['company_logo'])) ?>" alt="" class="w-7 h-7 object-contain">
+                            <div class="w-10 h-10 rounded-lg flex items-center justify-center overflow-hidden <?= $relatedMarkUrl ? 'bg-white border border-gray-200 p-1' : 'bg-gray-100' ?>">
+                                <?php if ($relatedMarkUrl): ?>
+                                    <img src="<?= e($relatedMarkUrl) ?>" alt="" class="w-full h-full object-contain">
                                 <?php else: ?>
                                     <svg class="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16"/>

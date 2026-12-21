@@ -3,6 +3,7 @@ require_once __DIR__ . '/../../config/config.php';
 require_once __DIR__ . '/../../config/session.php';
 require_once __DIR__ . '/../../lib/functions.php';
 require_once __DIR__ . '/../../lib/auth.php';
+require_once __DIR__ . '/../../lib/jobs.php';
 
 requireRole('perusahaan');
 
@@ -38,12 +39,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // Delete job
     if (isset($_POST['delete_job'])) {
         $jobId = (int)($_POST['job_id'] ?? 0);
+        $jobRow = $db->selectOne("SELECT gambar FROM lowongan WHERE id = ? AND perusahaan_id = ?", [$jobId, $companyId]);
 
         // Delete associated lamaran first to avoid constraint violation
         $db->delete("DELETE FROM lamaran WHERE lowongan_id = ?", [$jobId]);
         
         // Delete the job post
-        $db->delete("DELETE FROM lowongan WHERE id = ? AND perusahaan_id = ?", [$jobId, $companyId]);
+        $removed = $db->delete("DELETE FROM lowongan WHERE id = ? AND perusahaan_id = ?", [$jobId, $companyId]);
+        if ($removed && $jobRow) {
+            jobDeletePoster($jobRow['gambar'] ?? null);
+        }
 
         setFlash('success', 'Lowongan berhasil dihapus.');
         redirect(base_url('/perusahaan/lowongan'));

@@ -3,6 +3,7 @@ require_once __DIR__ . '/../../config/config.php';
 require_once __DIR__ . '/../../config/session.php';
 require_once __DIR__ . '/../../lib/functions.php';
 require_once __DIR__ . '/../../lib/auth.php';
+require_once __DIR__ . '/../../lib/jobs.php';
 
 requireRole('perusahaan');
 
@@ -17,7 +18,7 @@ if (!$company) {
 }
 
 // Check if company profile is complete
-$requiredFields = ['nama_perusahaan', 'alamat', 'telepon', 'deskripsi'];
+$requiredFields = ['nama_perusahaan', 'alamat', 'no_telp', 'deskripsi'];
 $profileComplete = true;
 foreach ($requiredFields as $field) {
     if (empty($company[$field])) {
@@ -80,14 +81,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if (empty($errors)) {
-        $sql = "INSERT INTO lowongan (user_id, perusahaan_id, judul, deskripsi, posisi, lokasi, tipe_kerja, gaji_min, gaji_max, requirements, benefit, deadline, status, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', NOW())";
+        $upload = jobProcessPosterUpload($_FILES, 'gambar');
+        if ($upload['error']) {
+            $errors['gambar'] = $upload['error'];
+        }
+    }
+
+    if (empty($errors)) {
+        $sql = "INSERT INTO lowongan (user_id, perusahaan_id, judul, deskripsi, gambar, posisi, lokasi, tipe_kerja, gaji_min, gaji_max, requirements, benefit, deadline, status, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', NOW())";
 
         $result = $db->insert($sql, [
             $userId,
             $company['id'],
             $old['judul'],
             $old['deskripsi'],
+            $upload['filename'],
             $old['posisi'],
             $old['lokasi'],
             $old['tipe_kerja'],
@@ -102,6 +111,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             setFlash('success', 'Lowongan berhasil diposting!');
             redirect(base_url('/perusahaan/lowongan'));
         } else {
+            if (!empty($upload['filename'])) {
+                jobDeletePoster($upload['filename']);
+            }
             $errors['general'] = 'Gagal memposting lowongan. Silakan hubungi administrator.';
         }
     }
@@ -134,7 +146,7 @@ require_once __DIR__ . '/../../templates/sidebar.php';
         <div class="mb-4 p-4 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm"><?= e($errors['general']) ?></div>
     <?php endif; ?>
 
-    <form method="POST" class="space-y-6">
+    <form method="POST" enctype="multipart/form-data" class="space-y-6">
         <input type="hidden" name="csrf_token" value="<?= e($csrfToken) ?>">
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -219,6 +231,23 @@ require_once __DIR__ . '/../../templates/sidebar.php';
             <textarea name="benefit" rows="3" placeholder="- Tunjangan kesehatan&#10;- Makan siang disediakan&#10;- Bonus performa tahunan" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm"><?= e($old['benefit'] ?? '') ?></textarea>
         </div>
 
+        <div class="p-4 rounded-xl border border-gray-200 bg-gray-50/70">
+            <label for="job-poster-input" class="block text-sm font-semibold text-gray-700 mb-2">Gambar / Poster Lowongan (Opsional)</label>
+            <div class="flex flex-col sm:flex-row sm:items-center gap-4">
+                <div id="job-poster-preview" class="w-24 h-16 rounded-lg border border-gray-200 bg-white flex items-center justify-center overflow-hidden flex-shrink-0">
+                    <span class="text-xs text-gray-400 font-medium">Poster</span>
+                </div>
+                <div class="flex-1 min-w-0">
+                    <input id="job-poster-input" type="file" name="gambar" accept="image/jpeg,image/png,image/webp"
+                           class="block w-full text-sm text-gray-600 file:mr-3 file:py-2 file:px-3.5 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100">
+                    <p class="text-xs text-gray-500 mt-1">Format JPG, PNG, atau WEBP maksimal 2 MB. Jika dikosongkan, kartu lowongan menggunakan logo perusahaan Anda.</p>
+                    <?php if (isset($errors['gambar'])): ?>
+                        <p class="text-red-500 text-xs mt-1 font-semibold"><?= e($errors['gambar']) ?></p>
+                    <?php endif; ?>
+                </div>
+            </div>
+        </div>
+
         <div class="border-t border-gray-150 pt-6 flex justify-end gap-3">
             <a href="<?= base_url('/perusahaan/lowongan') ?>" class="px-5 py-2.5 border border-gray-300 rounded-lg text-sm font-semibold hover:bg-gray-50 transition">
                 Batal
@@ -233,6 +262,27 @@ require_once __DIR__ . '/../../templates/sidebar.php';
     </form>
 </div>
 
+<script>
+(() => {
+    const input = document.getElementById('job-poster-input');
+    const preview = document.getElementById('job-poster-preview');
+    if (!input || !preview) return;
+    input.addEventListener('change', () => {
+        const file = input.files && input.files[0];
+        if (!file || !/^image\/(jpeg|png|webp)$/.test(file.type)) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+            preview.innerHTML = '';
+            const img = document.createElement('img');
+            img.src = String(ev.target?.result || '');
+            img.alt = '';
+            img.className = 'w-full h-full object-cover';
+            preview.appendChild(img);
+        };
+        reader.readAsDataURL(file);
+    });
+})();
+</script>
 <?php
 require_once __DIR__ . '/../../templates/footer_sidebar.php';
 require_once __DIR__ . '/../../templates/footer.php';

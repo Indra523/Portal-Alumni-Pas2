@@ -129,7 +129,7 @@ $activeMainPath = match ($mainNavPath) {
     <?php if (in_array($mainNavPath, ['/admin/tracer-study', '/admin/tracer-study/detail', '/admin/dokumen', '/admin/dokumen/detail'], true)): ?>
         <link rel="stylesheet" href="<?= e(base_url('/assets/css/admin-tracer.css?v=4')) ?>">
     <?php endif; ?>
-    <?php if (in_array($mainNavPath, ['/admin/alumni/tambah', '/admin/alumni/edit', '/admin/perusahaan/tambah', '/admin/perusahaan/edit'], true)): ?>
+    <?php if (in_array($mainNavPath, ['/admin/alumni/tambah', '/admin/alumni/edit', '/admin/perusahaan/tambah', '/admin/perusahaan/edit', '/admin/lowongan/tambah', '/admin/lowongan/edit'], true)): ?>
         <script defer src="<?= e(base_url('/assets/js/admin-alumni-add.js?v=3')) ?>"></script>
     <?php endif; ?>
     <?php if ($mainNavPath === '/admin/dashboard'): ?>
@@ -142,14 +142,14 @@ $activeMainPath = match ($mainNavPath) {
         <link rel="stylesheet" href="<?= e(base_url('/assets/css/alumni-services.css?v=1')) ?>">
     <?php endif; ?>
     <?php if ($mainNavPath === '/lowongan'): ?>
-        <link rel="stylesheet" href="<?= e(base_url('/assets/css/job-board.css?v=1')) ?>">
+        <link rel="stylesheet" href="<?= e(base_url('/assets/css/job-board.css?v=2')) ?>">
     <?php endif; ?>
     <?php if ($mainNavPath === '/alumni'): ?>
         <link rel="stylesheet" href="<?= e(base_url('/assets/css/alumni-directory.css?v=1')) ?>">
     <?php endif; ?>
     <?php if ($isPortalHome): ?>
         <link rel="stylesheet" href="<?= e(base_url('/assets/css/homepage.css?v=2')) ?>">
-        <link rel="stylesheet" href="<?= e(base_url('/assets/css/homepage-jobs.css')) ?>">
+        <link rel="stylesheet" href="<?= e(base_url('/assets/css/homepage-jobs.css?v=2')) ?>">
         <script defer src="<?= e(base_url('/assets/js/homepage-carousel.js')) ?>"></script>
         <script defer src="<?= e(base_url('/assets/js/homepage-jobs.js')) ?>"></script>
     <?php endif; ?>

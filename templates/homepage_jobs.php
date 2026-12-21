@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../lib/jobs.php';
 $jobTypes = [
     'fulltime' => 'Full Time',
     'parttime' => 'Part Time',
@@ -45,9 +46,8 @@ $salaryInMillions = static fn (float $amount): string =>
                         <?php
                         $jobId = (int) $job['id'];
                         $companyName = trim((string) ($job['nama_perusahaan'] ?? '')) ?: 'BKK SMK Pasundan 2 Bandung';
-                        $logo = (string) ($job['company_logo'] ?? '');
-                        $hasLogo = preg_match('/\A[a-zA-Z0-9][a-zA-Z0-9._-]*\.(?:png|jpe?g|webp|gif)\z/i', $logo)
-                            && is_file(__DIR__ . '/../uploads/companies/' . $logo);
+                        $markUrl = jobCompanyMarkUrl($job['company_logo'] ?? null, $job['perusahaan_id'] ?? null);
+                        $posterUrl = jobPosterUrl($job['job_gambar'] ?? null);
                         $minSalary = (float) $job['gaji_min'] > 0 ? $job['gaji_min'] : null;
                         $maxSalary = (float) $job['gaji_max'] > 0 ? $job['gaji_max'] : null;
                         $canUseMillions = $minSalary >= 1000000 && $maxSalary >= 1000000
@@ -67,10 +67,15 @@ $salaryInMillions = static fn (float $amount): string =>
                         <li class="home-job">
                             <a class="home-job-card" href="<?= e(base_url('/lowongan/detail?id=' . $jobId)) ?>"
                                aria-labelledby="home-job-<?= $jobId ?>" aria-describedby="home-job-employer-<?= $jobId ?>">
+                                <?php if ($posterUrl): ?>
+                                    <div class="home-job-poster">
+                                        <img src="<?= e($posterUrl) ?>" alt="" width="640" height="360" loading="lazy" decoding="async">
+                                    </div>
+                                <?php endif; ?>
                                 <div class="home-job-content">
                                     <div class="home-job-company-mark">
-                                        <?php if ($hasLogo): ?>
-                                            <img src="<?= e(base_url('/uploads/companies/' . rawurlencode($logo))) ?>" alt="" width="120" height="36" loading="lazy" decoding="async">
+                                        <?php if ($markUrl): ?>
+                                            <img src="<?= e($markUrl) ?>" alt="" width="120" height="36" loading="lazy" decoding="async">
                                         <?php else: ?>
                                             <span class="home-job-logo-placeholder" aria-hidden="true">
                                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="<?= $jobIcons['type'] ?>"/></svg>

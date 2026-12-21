@@ -3,6 +3,8 @@ require_once __DIR__ . '/../../config/config.php';
 require_once __DIR__ . '/../../config/session.php';
 require_once __DIR__ . '/../../lib/functions.php';
 require_once __DIR__ . '/../../lib/auth.php';
+require_once __DIR__ . '/../../lib/admin_perusahaan.php';
+require_once __DIR__ . '/../../lib/jobs.php';
 
 requireRole('perusahaan');
 
@@ -42,6 +44,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if (empty($errors)) {
+        $upload = adminCompanyProcessLogoUpload($_FILES);
+        if ($upload['error']) {
+            $errors[] = $upload['error'];
+        }
+    }
+
+    if (empty($errors)) {
+        $oldLogo = (string) ($company['logo'] ?? '');
+        $removeLogo = ($_POST['remove_logo'] ?? '') === '1';
+        $newLogo = $upload['filename'] ?: ($removeLogo ? null : ($oldLogo !== '' ? $oldLogo : null));
+
         if ($company) {
             $db->update("
                 UPDATE perusahaan SET
@@ -50,17 +63,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     alamat = ?,
                     website = ?,
                     deskripsi = ?,
+                    logo = ?,
                     contact_person = ?,
                     no_telp = ?,
                     email = ?,
                     updated_at = NOW()
                 WHERE id = ?
-            ", [$nama_perusahaan, $bidang_usaha, $alamat, $website, $deskripsi, $contact_person, $no_telp, $email, $company['id']]);
+            ", [$nama_perusahaan, $bidang_usaha, $alamat, $website, $deskripsi, $newLogo, $contact_person, $no_telp, $email, $company['id']]);
+
+            if (($upload['filename'] && $oldLogo !== '' && $oldLogo !== $upload['filename']) || ($removeLogo && $oldLogo !== '' && !$upload['filename'])) {
+                jobDeleteCompanyLogo($oldLogo);
+            }
         } else {
             $db->insert("
-                INSERT INTO perusahaan (user_id, nama_perusahaan, bidang_usaha, alamat, website, deskripsi, contact_person, no_telp, email, status, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', NOW())
-            ", [$userId, $nama_perusahaan, $bidang_usaha, $alamat, $website, $deskripsi, $contact_person, $no_telp, $email]);
+                INSERT INTO perusahaan (user_id, nama_perusahaan, bidang_usaha, alamat, website, deskripsi, logo, contact_person, no_telp, email, status, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', NOW())
+            ", [$userId, $nama_perusahaan, $bidang_usaha, $alamat, $website, $deskripsi, $newLogo, $contact_person, $no_telp, $email]);
         }
 
         setFlash('success', 'Profil perusahaan berhasil diperbarui.');
@@ -71,6 +89,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 // Refresh company data after potential update
 $company = $db->selectOne("SELECT * FROM perusahaan WHERE user_id = ?", [$userId]);
+$currentLogoUrl = adminCompanyLogo($company['logo'] ?? null);
 $csrfToken = generateCSRFToken();
 
 $pageTitle = 'Profil Perusahaan';
@@ -101,8 +120,32 @@ require_once __DIR__ . '/../../templates/sidebar.php';
             Informasi Perusahaan
         </h3>
 
-        <form method="POST" class="space-y-5">
+        <form method="POST" enctype="multipart/form-data" class="space-y-5">
             <input type="hidden" name="csrf_token" value="<?= e($csrfToken) ?>">
+
+            <div class="p-4 rounded-xl border border-gray-200 bg-gray-50/70">
+                <label for="company-logo-input" class="block text-sm font-semibold text-gray-700 mb-2">Logo Perusahaan (Opsional)</label>
+                <div class="flex flex-col sm:flex-row sm:items-center gap-4">
+                    <div id="company-logo-preview" class="w-16 h-16 rounded-xl border border-gray-200 bg-white flex items-center justify-center overflow-hidden flex-shrink-0">
+                        <?php if ($currentLogoUrl): ?>
+                            <img src="<?= e($currentLogoUrl) ?>" alt="Logo <?= e($company['nama_perusahaan'] ?? 'Perusahaan') ?>" class="w-full h-full object-contain p-1.5">
+                        <?php else: ?>
+                            <span class="text-sm font-bold text-gray-400"><?= e(strtoupper(substr((string) ($company['nama_perusahaan'] ?? 'PT'), 0, 2))) ?></span>
+                        <?php endif; ?>
+                    </div>
+                    <div class="flex-1 min-w-0 space-y-1.5">
+                        <input id="company-logo-input" type="file" name="logo" accept="image/jpeg,image/png,image/webp"
+                               class="block w-full text-sm text-gray-600 file:mr-3 file:py-2 file:px-3.5 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100">
+                        <p class="text-xs text-gray-500">Format JPG, PNG, atau WEBP maksimal 2 MB. Logo otomatis tampil di setiap lowongan perusahaan Anda.</p>
+                        <?php if ($currentLogoUrl): ?>
+                            <label class="inline-flex items-center gap-2 text-xs text-rose-600 font-medium pt-0.5 cursor-pointer">
+                                <input type="checkbox" name="remove_logo" value="1" class="rounded border-gray-300 text-rose-600 focus:ring-rose-500">
+                                Hapus logo saat ini
+                            </label>
+                        <?php endif; ?>
+                    </div>
+                </div>
+            </div>
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div class="md:col-span-2">
@@ -172,10 +215,14 @@ require_once __DIR__ . '/../../templates/sidebar.php';
     <div class="lg:col-span-1 space-y-6">
         <!-- Preview Card -->
         <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-100 text-center">
-            <div class="w-24 h-24 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-md">
-                <span class="text-3xl font-extrabold text-white">
-                    <?= strtoupper(substr(e($company['nama_perusahaan'] ?? 'P'), 0, 2)) ?>
-                </span>
+            <div id="company-card-logo" class="w-24 h-24 rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-md overflow-hidden <?= $currentLogoUrl ? 'bg-white border border-gray-200 p-2' : 'bg-gradient-to-br from-indigo-500 to-purple-600' ?>">
+                <?php if ($currentLogoUrl): ?>
+                    <img src="<?= e($currentLogoUrl) ?>" alt="" class="w-full h-full object-contain">
+                <?php else: ?>
+                    <span class="text-3xl font-extrabold text-white">
+                        <?= strtoupper(substr(e($company['nama_perusahaan'] ?? 'P'), 0, 2)) ?>
+                    </span>
+                <?php endif; ?>
             </div>
             <h4 class="font-bold text-gray-900 truncate"><?= e($company['nama_perusahaan'] ?? 'Perusahaan Baru') ?></h4>
             <p class="text-xs text-gray-500 mt-1"><?= e($company['bidang_usaha'] ?? 'Sektor Bisnis') ?></p>
@@ -223,6 +270,38 @@ require_once __DIR__ . '/../../templates/sidebar.php';
     </div>
 </div>
 
+<script>
+(() => {
+    const input = document.getElementById('company-logo-input');
+    const preview = document.getElementById('company-logo-preview');
+    const cardLogo = document.getElementById('company-card-logo');
+    if (!input || !preview) return;
+    input.addEventListener('change', () => {
+        const file = input.files && input.files[0];
+        if (!file || !/^image\/(jpeg|png|webp)$/.test(file.type)) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+            const src = String(ev.target?.result || '');
+            preview.innerHTML = '';
+            const img = document.createElement('img');
+            img.src = src;
+            img.alt = '';
+            img.className = 'w-full h-full object-contain p-1.5';
+            preview.appendChild(img);
+            if (cardLogo) {
+                cardLogo.className = 'w-24 h-24 rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-md overflow-hidden bg-white border border-gray-200 p-2';
+                cardLogo.innerHTML = '';
+                const cardImg = document.createElement('img');
+                cardImg.src = src;
+                cardImg.alt = '';
+                cardImg.className = 'w-full h-full object-contain';
+                cardLogo.appendChild(cardImg);
+            }
+        };
+        reader.readAsDataURL(file);
+    });
+})();
+</script>
 <?php
 require_once __DIR__ . '/../../templates/footer_sidebar.php';
 require_once __DIR__ . '/../../templates/footer.php';
