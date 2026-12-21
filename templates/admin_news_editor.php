@@ -91,9 +91,9 @@
                 <div>
                     <label class="flex min-h-11 items-center gap-2 text-sm font-bold">
                         <input type="checkbox" name="is_featured" value="1" aria-describedby="news-feature-help" <?= $values['is_featured'] ? ' checked' : '' ?>>
-                        Jadikan sorotan
+                        Jadikan Highlight (Slide Utama)
                     </label>
-                    <p id="news-feature-help" class="text-sm text-slate-600">Khusus berita terbit. Menggantikan sorotan sebelumnya.</p>
+                    <p id="news-feature-help" class="text-sm text-slate-600">Khusus berita terbit. Ditampilkan pada slider highlight utama di halaman /berita.</p>
                 </div>
 
                 <label class="flex min-h-11 items-center gap-2 text-sm font-bold">

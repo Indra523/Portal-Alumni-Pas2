@@ -13,8 +13,14 @@ $search = trim((string) filter_input(INPUT_GET, 'search'));
 $category = (string) filter_input(INPUT_GET, 'kategori');
 $category = $hasCategory && isset($categories[$category]) ? $category : '';
 $demoOnly = filter_input(INPUT_GET, 'demo') === '1';
-$query = array_filter(['status' => $status, 'search' => $search, 'kategori' => $category, 'demo' => $demoOnly ? '1' : ''],
-    static fn (string $value): bool => $value !== '');
+$featuredOnly = filter_input(INPUT_GET, 'featured') === '1';
+$query = array_filter([
+    'status' => $status,
+    'search' => $search,
+    'kategori' => $category,
+    'demo' => $demoOnly ? '1' : '',
+    'featured' => $featuredOnly ? '1' : '',
+], static fn (string $value): bool => $value !== '');
 $adminNewsUrl = static function (int $page = 1) use ($query): string {
     $filters = $page > 1 ? $query + ['page' => $page] : $query;
     return '/admin/berita' . ($filters ? '?' . http_build_query($filters) : '');
@@ -29,29 +35,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$target) {
             setFlash('warning', 'Berita tidak ditemukan.');
         } elseif ($target['status'] !== 'published') {
-            setFlash('warning', 'Hanya berita berstatus Terbit yang bisa dijadikan highlight utama.');
+            setFlash('warning', 'Hanya berita berstatus Terbit yang bisa dijadikan highlight slider.');
         } else {
-            $db->beginTransaction();
-            try {
-                $db->update('UPDATE berita SET is_featured = NULL WHERE is_featured = 1');
-                $db->update("UPDATE berita SET is_featured = 1, updated_at = NOW() WHERE id = ? AND status = 'published'", [$id]);
-                $db->commit();
-                logActivity(getUserId(), 'Kelola berita', "feature ID: $id");
-                setFlash('success', 'Berita berhasil ditetapkan sebagai highlight utama di /berita.');
-            } catch (Throwable $e) {
-                if ($db->getConnection()->inTransaction()) {
-                    $db->rollback();
-                }
-                setFlash('error', 'Gagal menetapkan highlight berita.');
-            }
+            $db->update("UPDATE berita SET is_featured = 1, updated_at = NOW() WHERE id = ? AND status = 'published'", [$id]);
+            logActivity(getUserId(), 'Kelola berita', "feature ID: $id");
+            setFlash('success', 'Berita ditambahkan ke slider highlight utama /berita.');
         }
     } elseif ($id > 0 && $action === 'unfeature') {
         $affected = $db->update('UPDATE berita SET is_featured = NULL, updated_at = NOW() WHERE id = ? AND is_featured = 1', [$id]);
         if ($affected) {
             logActivity(getUserId(), 'Kelola berita', "unfeature ID: $id");
-            setFlash('success', 'Highlight manual dilepas. Halaman /berita kini menampilkan berita terbit terbaru.');
+            setFlash('success', 'Berita dilepas dari daftar highlight slider.');
         } else {
-            setFlash('warning', 'Berita ini tidak sedang menjadi highlight manual.');
+            setFlash('warning', 'Berita ini tidak sedang menjadi highlight.');
         }
     } elseif ($id > 0 && in_array($action, ['publish', 'unpublish', 'delete'], true)) {
         $affected = match ($action) {
@@ -89,6 +85,7 @@ if ($search !== '') {
     array_push($params, "%$search%", "%$search%");
 }
 if ($demoOnly) $conditions[] = 'is_demo = 1';
+if ($featuredOnly) $conditions[] = 'is_featured = 1';
 $where = $conditions ? 'WHERE ' . implode(' AND ', $conditions) : '';
 $total = $db->count("SELECT COUNT(*) FROM berita $where", $params);
 $perPage = 15;
@@ -97,8 +94,18 @@ $page = min($totalPages, max(1, (int) filter_input(INPUT_GET, 'page')));
 $articles = $db->select("SELECT * FROM berita $where ORDER BY is_featured DESC, created_at DESC, id DESC LIMIT ? OFFSET ?",
     [...$params, $perPage, ($page - 1) * $perPage]);
 
+$featuredIdsOrdered = array_column(
+    $db->select("SELECT id FROM berita WHERE status = 'published' AND is_featured = 1 ORDER BY created_at DESC, id DESC"),
+    'id'
+);
+$featuredRankMap = [];
+foreach ($featuredIdsOrdered as $idx => $fid) {
+    $featuredRankMap[(int) $fid] = $idx + 1;
+}
+$featuredCount = count($featuredRankMap);
+
 $pageTitle = 'Kelola Berita';
-$pageSubtitle = 'Tulis, terbitkan, dan atur highlight berita utama di portal.';
+$pageSubtitle = 'Tulis, terbitkan, dan pilih berita untuk slider highlight utama di /berita.';
 require_once __DIR__ . '/../../templates/header.php';
 require_once __DIR__ . '/../../templates/sidebar.php';
 ?>
@@ -108,6 +115,24 @@ require_once __DIR__ . '/../../templates/sidebar.php';
            href="<?= e(base_url('/berita')) ?>" target="_blank" rel="noopener">Lihat halaman berita ↗</a>
         <a class="inline-flex min-h-11 items-center rounded-xl bg-primary-700 px-4 text-sm font-extrabold text-white hover:bg-primary-800"
            href="<?= e(base_url('/admin/berita/tambah')) ?>">+ Tambah berita</a>
+    </div>
+
+    <div class="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-blue-200 bg-blue-50/70 px-4 py-3.5">
+        <div class="min-w-0">
+            <p class="text-sm font-extrabold text-blue-950">Mode Slider Highlight Aktif (Minimal 4 Slide Gaya MSN)</p>
+            <p class="text-xs text-blue-800 mt-0.5">
+                <?php if ($featuredCount >= 4): ?>
+                    <?= $featuredCount ?> berita pilihan admin sedang aktif mengisi slider highlight di /berita.
+                <?php elseif ($featuredCount > 0): ?>
+                    Saat ini <?= $featuredCount ?> berita dipilih sebagai Highlight + <?= 4 - $featuredCount ?> berita terbaru otomatis melengkapi slider di /berita.
+                <?php else: ?>
+                    Belum ada berita dipin sebagai Highlight — slider otomatis menampilkan 4 berita terbit terbaru.
+                <?php endif; ?>
+            </p>
+        </div>
+        <span class="rounded-full bg-primary-700 px-3 py-1 text-xs font-extrabold text-white">
+            <?= $featuredCount ?> Highlight Dipilih
+        </span>
     </div>
 
     <form method="get" class="mb-5 flex flex-wrap items-end gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
@@ -135,6 +160,9 @@ require_once __DIR__ . '/../../templates/sidebar.php';
                 </select>
             </div>
         <?php endif; ?>
+        <label class="flex min-h-11 items-center gap-2 text-sm font-semibold">
+            <input type="checkbox" name="featured" value="1" <?= $featuredOnly ? ' checked' : '' ?>> Hanya Highlight
+        </label>
         <label class="flex min-h-11 items-center gap-2 text-sm font-semibold">
             <input type="checkbox" name="demo" value="1" <?= $demoOnly ? ' checked' : '' ?>> Hanya contoh
         </label>
@@ -168,7 +196,9 @@ require_once __DIR__ . '/../../templates/sidebar.php';
                                 <span class="<?= $published ? 'text-emerald-800' : 'text-slate-700' ?>"><?= $published ? 'Terbit' : 'Draf' ?></span>
                                 <span><?= e($categories[$item['kategori'] ?? ''] ?? 'Berita') ?></span>
                                 <time datetime="<?= e(substr($item['created_at'], 0, 10)) ?>"><?= e(format_date($item['created_at'], 'j F Y')) ?></time>
-                                <?php if ($item['is_featured']): ?><span class="rounded bg-primary-700 px-2 py-0.5 text-white">Highlight Utama</span><?php endif; ?>
+                                <?php if (!empty($item['is_featured'])): ?>
+                                    <span class="rounded-full bg-primary-700 px-2.5 py-0.5 text-white">&#9733; Highlight<?= isset($featuredRankMap[(int) $item['id']]) ? ' #' . $featuredRankMap[(int) $item['id']] : '' ?></span>
+                                <?php endif; ?>
                                 <?php if ($item['is_demo']): ?><span class="rounded bg-amber-50 px-1.5 text-amber-900">Contoh berita</span><?php endif; ?>
                             </p>
                             <h2 class="mt-1 text-base font-extrabold text-slate-900">

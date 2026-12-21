@@ -66,9 +66,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!$errors) {
         try {
             $db->beginTransaction();
-            if ($values['is_featured']) {
-                $db->update('UPDATE berita SET is_featured = NULL WHERE is_featured = 1 AND id <> ?', [$id]);
-            }
 
             $data = [
                 'judul' => $values['judul'],

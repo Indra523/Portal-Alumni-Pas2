@@ -108,7 +108,10 @@ $activeMainPath = match ($mainNavPath) {
     <link rel="stylesheet" href="<?= e(base_url('/assets/css/navigation.css?v=5')) ?>">
     <link rel="stylesheet" href="<?= e(base_url('/assets/css/footer.css?v=1')) ?>">
     <?php if (in_array($mainNavPath, ['/berita', '/berita/detail'], true)): ?>
-        <link rel="stylesheet" href="<?= e(base_url('/assets/css/news.css?v=1')) ?>">
+        <link rel="stylesheet" href="<?= e(base_url('/assets/css/news.css?v=2')) ?>">
+    <?php endif; ?>
+    <?php if ($mainNavPath === '/berita'): ?>
+        <script defer src="<?= e(base_url('/assets/js/news-carousel.js?v=1')) ?>"></script>
     <?php endif; ?>
     <?php if (in_array($mainNavPath, ['/berita/detail', '/lowongan/detail'], true)): ?>
         <link rel="stylesheet" href="<?= e(base_url('/assets/css/comments.css?v=1')) ?>">
