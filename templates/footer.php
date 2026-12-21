@@ -1,10 +1,13 @@
+<?php if (empty($isDashboardLayout)): ?>
 <?php
 $config = require __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/../lib/portal_about.php';
 $footerContact = portalAboutContact($aboutFooterContent ?? portalAboutContent($config));
 ?>
+<?php endif; ?>
     </main>
 
+<?php if (empty($isDashboardLayout)): ?>
     <footer class="portal-footer<?= empty($isPortalHome) ? ' portal-footer-spaced' : '' ?>">
         <div class="portal-footer-inner">
             <div class="portal-footer-grid">
@@ -73,6 +76,7 @@ $footerContact = portalAboutContact($aboutFooterContent ?? portalAboutContent($c
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 10l7-7m0 0l7 7m-7-7v18"/>
         </svg>
     </button>
+<?php endif; ?>
 
     <!-- Custom JS -->
     <script src="<?= base_url('/assets/js/app.js') ?>"></script>
