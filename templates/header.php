@@ -105,7 +105,7 @@ $activeMainPath = match ($mainNavPath) {
 
     <!-- Custom Styles -->
     <link rel="stylesheet" href="<?= base_url('/assets/css/style.css') ?>">
-    <link rel="stylesheet" href="<?= e(base_url('/assets/css/navigation.css?v=4')) ?>">
+    <link rel="stylesheet" href="<?= e(base_url('/assets/css/navigation.css?v=5')) ?>">
     <link rel="stylesheet" href="<?= e(base_url('/assets/css/footer.css?v=1')) ?>">
     <?php if (in_array($mainNavPath, ['/berita', '/berita/detail'], true)): ?>
         <link rel="stylesheet" href="<?= e(base_url('/assets/css/news.css?v=1')) ?>">
@@ -127,7 +127,7 @@ $activeMainPath = match ($mainNavPath) {
         <script defer src="<?= e(base_url('/assets/js/admin-alumni-add.js?v=1')) ?>"></script>
     <?php endif; ?>
     <?php if ($mainNavPath === '/admin/dashboard'): ?>
-        <link rel="stylesheet" href="<?= e(base_url('/assets/css/admin-overview.css?v=1')) ?>">
+        <link rel="stylesheet" href="<?= e(base_url('/assets/css/admin-overview.css?v=2')) ?>">
     <?php endif; ?>
     <?php if ($mainNavPath === '/layanan-alumni'): ?>
         <link rel="stylesheet" href="<?= e(base_url('/assets/css/alumni-services.css?v=1')) ?>">
