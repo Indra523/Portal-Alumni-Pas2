@@ -1,8 +1,9 @@
 <?php
 
-$isPartnerRegistration = $requestUri === '/daftar-mitra';
-if (!$isPartnerRegistration && ($_GET['role'] ?? null) === 'perusahaan') {
-    header('Location: ' . base_url('/daftar-mitra'), true, $_SERVER['REQUEST_METHOD'] === 'POST' ? 307 : 301);
+$isPartnerRegistration = false;
+if (($_GET['role'] ?? null) === 'perusahaan') {
+    setFlash('warning', 'Akun mitra perusahaan hanya dapat didaftarkan oleh Admin BKK.');
+    header('Location: ' . base_url('/login'), true, 302);
     exit;
 }
 

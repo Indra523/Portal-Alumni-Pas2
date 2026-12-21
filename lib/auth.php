@@ -29,8 +29,8 @@ function registerUser($emailOrData, string $password = '', string $role = 'alumn
     if (empty($email) || empty($password)) {
         return ['success' => false, 'message' => 'Email dan kata sandi harus diisi.'];
     }
-    if (!in_array($role, ['alumni', 'perusahaan'], true)) {
-        return ['success' => false, 'message' => 'Jenis pendaftaran tidak valid.'];
+    if ($role !== 'alumni') {
+        return ['success' => false, 'message' => 'Pendaftaran publik hanya tersedia untuk akun alumni. Mitra perusahaan didaftarkan oleh Admin.'];
     }
 
     $duplicateEmail = [

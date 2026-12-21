@@ -158,8 +158,6 @@ $logoUrl = base_url('/assets/img/logo-smk-pasundan-2.png');
                 <p class="login-register-prompt">
                     Belum punya akun?
                     <a href="<?= e(base_url('/register')) ?>">Daftar Alumni</a>
-                    <span aria-hidden="true">·</span>
-                    <a href="<?= e(base_url('/daftar-mitra')) ?>">Daftar Mitra BKK</a>
                 </p>
             </footer>
         </section>
